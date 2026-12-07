@@ -10,12 +10,12 @@ enum CodeCardAction { edit, moveToTop, moveToBottom, resetProgress, delete }
 /// Kafelek fiszki na liście talii: pytanie (Markdown) i rozmyta odpowiedź (tryb nauki).
 ///
 /// Układ jak w My Sentences: uchwyt przeciągania po lewej, akcje w menu "⋮".
-/// Stuknięcie w rozmytą odpowiedź ją odkrywa, stuknięcie w resztę kafelka otwiera edytor.
+/// Stuknięcie w kafelek przełącza rozmycie odpowiedzi (odkryj / ukryj ponownie).
+/// Edycja jest dostępna tylko z menu "⋮" - żeby nauka nie otwierała edytora przypadkiem.
 class CodeCardTile extends StatefulWidget {
   final CodeCard card;
   final int index;
   final bool hideAnswer;
-  final VoidCallback onOpen;
   final ValueChanged<CodeCardAction> onAction;
 
   const CodeCardTile({
@@ -23,7 +23,6 @@ class CodeCardTile extends StatefulWidget {
     required this.card,
     required this.index,
     required this.hideAnswer,
-    required this.onOpen,
     required this.onAction,
   });
 
@@ -32,19 +31,20 @@ class CodeCardTile extends StatefulWidget {
 }
 
 class _CodeCardTileState extends State<CodeCardTile> {
-  bool _revealed = false;
+  /// Lokalne odwrócenie globalnego przełącznika "pokaż / ukryj odpowiedzi" dla tej karty.
+  bool _toggled = false;
 
   @override
   void didUpdateWidget(CodeCardTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Globalny przełącznik "pokaż / ukryj odpowiedzi" zeruje lokalne odkrycie
-    if (oldWidget.hideAnswer != widget.hideAnswer) _revealed = false;
+    if (oldWidget.hideAnswer != widget.hideAnswer) _toggled = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final card = widget.card;
-    final isHidden = widget.hideAnswer && !_revealed;
+    final isHidden = widget.hideAnswer != _toggled;
 
     return Card(
       elevation: 1,
@@ -53,7 +53,7 @@ class _CodeCardTileState extends State<CodeCardTile> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       color: Colors.white,
       child: InkWell(
-        onTap: widget.onOpen,
+        onTap: _toggleAnswer,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -77,7 +77,7 @@ class _CodeCardTileState extends State<CodeCardTile> {
                     ),
                     BlurReveal(
                       isHidden: isHidden,
-                      onReveal: () => setState(() => _revealed = true),
+                      onReveal: _toggleAnswer,
                       semanticLabel: "Hidden answer. Tap to reveal.",
                       child: MarkdownContent(data: card.answer, fontSize: 14),
                     ),
@@ -104,6 +104,8 @@ class _CodeCardTileState extends State<CodeCardTile> {
       ),
     );
   }
+
+  void _toggleAnswer() => setState(() => _toggled = !_toggled);
 
   PopupMenuItem<CodeCardAction> _menuItem(CodeCardAction value, IconData icon, String label, {Color? color}) {
     return PopupMenuItem(

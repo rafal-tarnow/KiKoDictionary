@@ -114,6 +114,29 @@ void main() {
     );
   });
 
+  testWidgets('tapping a card toggles its answer blur; editing only from the menu', (tester) async {
+    await pumpApp(tester, initialPath: '/code/1');
+    bool firstHidden() => tester.widget<BlurReveal>(find.byType(BlurReveal).first).isHidden;
+    final firstQuestion = find.byType(MarkdownContent).first;
+
+    expect(firstHidden(), isTrue);
+    await tester.tap(firstQuestion);
+    await tester.pumpAndSettle();
+    expect(firstHidden(), isFalse);
+    expect(location(), '/code/1');
+
+    await tester.tap(firstQuestion);
+    await tester.pumpAndSettle();
+    expect(firstHidden(), isTrue);
+    expect(location(), '/code/1'); // kliknięcie NIE otwiera edytora
+
+    await tester.tap(find.descendant(of: find.byType(CodeCardTile).first, matching: find.byTooltip('More actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(location(), '/code/1/cards/11');
+  });
+
   testWidgets('menu "Move to top" reorders cards optimistically and calls the API', (tester) async {
     await pumpApp(tester, initialPath: '/code/1');
 

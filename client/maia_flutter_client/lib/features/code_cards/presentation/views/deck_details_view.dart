@@ -204,7 +204,6 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
               card: card,
               index: index,
               hideAnswer: _hideAnswers,
-              onOpen: () => CodeCardsRoutes.openCard(context, _deckId, card.id),
               onAction: (action) => _onCardAction(card, action),
             ),
           );
