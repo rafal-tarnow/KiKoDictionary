@@ -199,6 +199,34 @@ void main() {
     expect(location(), '/code/1');
   });
 
+  testWidgets('Markdown help sheet inserts examples at the cursor', (tester) async {
+    await pumpApp(tester, initialPath: '/code/1/cards/new');
+    TextEditingController field() => tester.widget<TextField>(find.byType(TextField)).controller!;
+
+    await tester.enterText(find.byType(TextField), 'Q ');
+    await tester.tap(find.byTooltip('Markdown help'));
+    await tester.pumpAndSettle();
+    expect(find.text('Markdown cheat sheet'), findsOneWidget);
+
+    final sheetList = find.descendant(of: find.byType(DraggableScrollableSheet), matching: find.byType(Scrollable));
+    await tester.scrollUntilVisible(find.text('Bold'), 200, scrollable: sheetList.first);
+    await tester.tap(find.text('Bold'));
+    await tester.pumpAndSettle();
+    expect(find.text('Markdown cheat sheet'), findsNothing);
+    expect(field().text, 'Q **bold text**');
+
+    // Pusty blok kodu w języku wybranym z listy w ściągawce
+    await tester.tap(find.byTooltip('Markdown help'));
+    await tester.pumpAndSettle();
+    final cppChip = find.widgetWithText(ActionChip, 'cpp');
+    await tester.scrollUntilVisible(cppChip, 200, scrollable: sheetList.first);
+    await tester.ensureVisible(cppChip); // zbudowany w cache listy, ale jeszcze poza ekranem
+    await tester.pumpAndSettle();
+    await tester.tap(cppChip);
+    await tester.pumpAndSettle();
+    expect(field().text, contains('```cpp\n'));
+  });
+
   testWidgets('editor refuses to save an empty answer', (tester) async {
     await pumpApp(tester, initialPath: '/code/1/cards/new');
 

@@ -10,6 +10,7 @@ import '../controllers/deck_cards_controller.dart';
 import '../controllers/decks_controller.dart';
 import '../widgets/code_cards_status_views.dart';
 import '../widgets/markdown_content.dart';
+import '../widgets/markdown_cheat_sheet.dart';
 import '../widgets/markdown_toolbar.dart';
 
 /// Edytor karty na pełny ekran (`/code/:deckId/cards/new` i `/code/:deckId/cards/:cardId`).
@@ -165,6 +166,17 @@ class _CardEditorState extends ConsumerState<_CardEditor> with SingleTickerProvi
     }
   }
 
+  /// Ściągawka Markdown; wybrany przykład trafia do aktywnego pola w miejscu kursora.
+  Future<void> _openCheatSheet() async {
+    final controller = _activeController;
+    final focus = _activeFocus;
+    final edit = await showMarkdownCheatSheet(context, deckLanguage: widget.codeLanguage);
+    if (edit == null || !mounted) return;
+    controller.value = edit(controller.value);
+    if (_preview) setState(() => _preview = false);
+    focus.requestFocus();
+  }
+
   void _togglePreview() {
     setState(() => _preview = !_preview);
     if (!_preview) _activeFocus.requestFocus();
@@ -207,6 +219,11 @@ class _CardEditorState extends ConsumerState<_CardEditor> with SingleTickerProvi
               title: Text(_isNew ? "New card" : "Edit card"),
               actions: [
                 IconButton(
+                  tooltip: "Markdown help",
+                  onPressed: _openCheatSheet,
+                  icon: const Icon(Icons.help_outline),
+                ),
+                IconButton(
                   tooltip: _preview ? "Edit" : "Preview",
                   onPressed: _togglePreview,
                   icon: Icon(_preview ? Icons.edit_outlined : Icons.visibility_outlined),
@@ -225,7 +242,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> with SingleTickerProvi
                 controller: _tabs,
                 labelStyle: const TextStyle(fontWeight: FontWeight.bold),
                 tabs: const [
-                  Tab(icon: Icon(Icons.help_outline, size: 20), text: "Question", iconMargin: EdgeInsets.zero),
+                  Tab(icon: Icon(Icons.quiz_outlined, size: 20), text: "Question", iconMargin: EdgeInsets.zero),
                   Tab(icon: Icon(Icons.lightbulb_outline, size: 20), text: "Answer", iconMargin: EdgeInsets.zero),
                 ],
               ),
@@ -239,13 +256,13 @@ class _CardEditorState extends ConsumerState<_CardEditor> with SingleTickerProvi
                       _buildPane(
                         controller: _question,
                         focusNode: _questionFocus,
-                        hint: "What do you want to remember?\n\ne.g. How do you reverse a list in Python?",
+                        hint: "What do you want to remember?\n\ne.g. How do you reverse a list in Python?\n\nTap ? above for Markdown help.",
                         autofocus: _isNew,
                       ),
                       _buildPane(
                         controller: _answer,
                         focusNode: _answerFocus,
-                        hint: "The answer - plain text, Markdown and code blocks:\n\n```python\nitems[::-1]\n```",
+                        hint: "The answer - plain text, Markdown and code blocks:\n\n```python\nitems[::-1]\n```\n\nTap ? above for Markdown help.",
                       ),
                     ],
                   ),

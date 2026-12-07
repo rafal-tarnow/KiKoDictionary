@@ -19,6 +19,27 @@ abstract final class MarkdownEditing {
     );
   }
 
+  /// Wstawia gotowy fragment (np. ze ściągawki) w miejscu kursora / zamiast zaznaczenia.
+  /// [select] - fragment wstawionego tekstu do zaznaczenia (placeholder do nadpisania).
+  /// Fragmenty blokowe ([block] = true) trafiają do osobnej linii.
+  static TextEditingValue insert(TextEditingValue value, String snippet, {String? select, bool block = false}) {
+    final selection = _validSelection(value);
+    final before = value.text.substring(0, selection.start);
+    final after = value.text.substring(selection.end);
+    final leading = block && before.isNotEmpty && !before.endsWith('\n') ? '\n' : '';
+    final trailing = block && !after.startsWith('\n') ? '\n' : '';
+    final inserted = '$leading$snippet$trailing';
+    final start = selection.start + leading.length;
+
+    final selectIndex = select == null ? -1 : snippet.indexOf(select);
+    return TextEditingValue(
+      text: before + inserted + after,
+      selection: selectIndex == -1
+          ? TextSelection.collapsed(offset: start + snippet.length)
+          : TextSelection(baseOffset: start + selectIndex, extentOffset: start + selectIndex + select!.length),
+    );
+  }
+
   /// Blok kodu ```lang ... ``` w osobnych liniach. Zaznaczony tekst trafia do środka,
   /// a kursor ląduje wewnątrz bloku.
   static TextEditingValue codeBlock(TextEditingValue value, {String? language}) {

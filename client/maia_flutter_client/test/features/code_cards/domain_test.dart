@@ -84,6 +84,16 @@ void main() {
       expect(MarkdownEditing.numberedList(value('a\nb', 0, 3)).text, '1. a\n2. b');
     });
 
+    test('insert puts a snippet at the cursor and selects its placeholder', () {
+      final inline = MarkdownEditing.insert(value('Use  here', 4), '**bold text**', select: 'bold text');
+      expect(inline.text, 'Use **bold text** here');
+      expect(inline.selection.textInside(inline.text), 'bold text');
+
+      final block = MarkdownEditing.insert(value('Intro', 5), '- first\n- second', select: 'first', block: true);
+      expect(block.text, 'Intro\n- first\n- second\n');
+      expect(block.selection.textInside(block.text), 'first');
+    });
+
     test('works on a field without a valid selection (appends at the end)', () {
       const unfocused = TextEditingValue(text: 'abc');
       expect(MarkdownEditing.wrap(unfocused, '`', '`', placeholder: 'x').text, 'abc`x`');
