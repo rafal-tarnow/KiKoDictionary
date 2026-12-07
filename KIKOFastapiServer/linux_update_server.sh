@@ -49,23 +49,24 @@
 #    maia-sentences      8003  /health/live                           sentences.db
 #    maia-todos          8004  /health                                todos.db
 #    maia-projects       8005  /health/ready (sprawdza też bazę)      projects.db
+#    maia-code-cards     8006  /health/ready (sprawdza też bazę)      code_cards.db
 #    cloudflared-tunnel   -    publicznie https://dev-auth.rafal-kruszyna.org/health/live
 #  (databases/todo.db to pusty, nieużywany plik - ignoruj.)
 #
 #  MIGRACJE (Alembic):
-#    - sentences i projects wykonują "alembic upgrade head" SAME przy starcie kontenera,
+#    - sentences, projects i code-cards wykonują "alembic upgrade head" SAME przy starcie kontenera,
 #    - auth NIE migruje sam (CMD = sam uvicorn) - skrypt tylko raportuje jego stan,
 #    - bazy są wspólne z Windows, więc migracja wykonana na Windows jest już widoczna
 #      tutaj (alembic wtedy nic nie robi). To normalne.
 #
 #  CO ROBI TEN SKRYPT (kolejno; każdy krok loguje wynik):
-#    1. warunki: Linux, /mnt/windows zamontowany z zapisem, repo i 5 plików .env istnieją,
+#    1. warunki: Linux, /mnt/windows zamontowany z zapisem, repo i 6 plików .env istnieją,
 #       Docker działa, wolne miejsce w katalogu Dockera,
 #    2. kopia bezpieczeństwa wszystkich baz (sqlite3 .backup + integrity_check)
 #       do ~/kiko-db-safety-copies/<data>/ (trzymamy 5 ostatnich),
 #    3. docker compose up -d --build --remove-orphans (przebudowa z aktualnego kodu),
 #    4. czeka do 3 min, aż wszystkie serwisy odpowiedzą 200,
-#    5. raport migracji Alembic (auth, sentences, projects) i liczby rekordów w bazach,
+#    5. raport migracji Alembic (auth, sentences, projects, code-cards) i liczby rekordów w bazach,
 #    6. test publicznego dostępu przez Cloudflare (DNS przez 1.1.1.1),
 #    7. sprzątanie: docker image prune + docker builder prune (tylko nieużywane rzeczy),
 #    8. podsumowanie + kod wyjścia: 0 = wszystko OK, 1 = coś wymaga uwagi.
@@ -123,12 +124,14 @@ KEEP_SAFETY_COPIES=5
 HEALTH_TIMEOUT_SECONDS=180
 MIN_FREE_GB=4
 
-DATABASES=(captcha users sentences todos projects)
-ENV_FILES=(.env auth-microservice/.env sentences-microservice/.env todo-microservice/.env projects-microservice/.env)
+DATABASES=(captcha users sentences todos projects code_cards)
+# Bazy nowych serwisow: jesli jeszcze ich nie ma, utworzy je kontener (alembic) przy pierwszym starcie
+NEW_DATABASES=(code_cards)
+ENV_FILES=(.env auth-microservice/.env sentences-microservice/.env todo-microservice/.env projects-microservice/.env code-cards-microservice/.env)
 # nazwa|port|ścieżka testu zdrowia
-SERVICES=("captcha|8001|/health/live" "auth|8002|/health/live" "sentences|8003|/health/live" "todos|8004|/health" "projects|8005|/health/ready")
+SERVICES=("captcha|8001|/health/live" "auth|8002|/health/live" "sentences|8003|/health/live" "todos|8004|/health" "projects|8005|/health/ready" "code_cards|8006|/health/ready")
 # kontener|czy migruje sam przy starcie
-ALEMBIC_SERVICES=("maia-auth|nie" "maia-sentences|tak" "maia-projects|tak")
+ALEMBIC_SERVICES=("maia-auth|nie" "maia-sentences|tak" "maia-projects|tak" "maia-code-cards|tak")
 PUBLIC_CHECK_URL="https://dev-auth.rafal-kruszyna.org/health/live"
 
 MODE="update"
@@ -212,7 +215,12 @@ check_preconditions() {
     ((missing == 0)) || fatal "Bez plików .env serwisy nie wystartują (sekrety są tylko na dysku, nie w git)"
 
     for db in "${DATABASES[@]}"; do
-        [[ -s "$DB_DIR/$db.db" ]] || fatal "Brak bazy lub pusty plik: databases/$db.db - STOP, nie uruchamiam kontenerów"
+        [[ -s "$DB_DIR/$db.db" ]] && continue
+        if is_new_database "$db" && [[ ! -e "$DB_DIR/$db.db" ]]; then
+            warn "Brak bazy databases/$db.db - to nowy serwis, kontener utworzy ją przy starcie"
+            continue
+        fi
+        fatal "Brak bazy lub pusty plik: databases/$db.db - STOP, nie uruchamiam kontenerów"
     done
     ok "Bazy danych na miejscu (${#DATABASES[@]})"
 
@@ -240,6 +248,12 @@ check_preconditions() {
     else warn "Zegar NIE jest zsynchronizowany (timedatectl) - tokeny logowania mogą być odrzucane"; fi
 }
 
+is_new_database() {
+    local candidate
+    for candidate in "${NEW_DATABASES[@]}"; do [[ "$candidate" == "$1" ]] && return 0; done
+    return 1
+}
+
 backup_databases() {
     step "2. Kopia bezpieczeństwa baz"
     if ! command -v sqlite3 >/dev/null 2>&1; then
@@ -249,6 +263,10 @@ backup_databases() {
     local target="$SAFETY_DIR/$TIMESTAMP"
     mkdir -p "$target"
     for db in "${DATABASES[@]}"; do
+        if [[ ! -e "$DB_DIR/$db.db" ]] && is_new_database "$db"; then
+            warn "$db.db jeszcze nie istnieje - pomijam kopię"
+            continue
+        fi
         if sqlite3 "$DB_DIR/$db.db" ".backup '$target/$db.db'" 2>/dev/null; then
             local integrity
             integrity="$(sqlite3 "$target/$db.db" 'PRAGMA integrity_check;' 2>&1 || true)"
@@ -305,7 +323,7 @@ report_migrations_and_data() {
     local counts
     if counts="$(docker_cmd exec -i maia-projects python - <<'PY' 2>&1
 import sqlite3
-for db, table in [("users", "users"), ("sentences", "sentences"), ("todos", "tasks"), ("projects", "projects")]:
+for db, table in [("users", "users"), ("sentences", "sentences"), ("todos", "tasks"), ("projects", "projects"), ("code_cards", "decks")]:
     c = sqlite3.connect(f"file:/app/db/{db}.db?mode=ro", uri=True)
     print(f"{db}: {c.execute(f'select count(*) from {table}').fetchone()[0]} rekordow")
 PY

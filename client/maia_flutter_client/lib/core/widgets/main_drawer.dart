@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
+import '../../features/code_cards/code_cards_routes.dart';
 import '../../features/home/home_routes.dart';
 import '../../features/projects/projects_routes.dart';
 import '../../features/sentences/sentences_routes.dart';
@@ -56,6 +57,8 @@ class MainDrawer extends ConsumerWidget {
           tile('Daily Tasks', Icons.checklist_rtl, TodosRoutes.todos, TodosRoutes.todosPath),
           const _SectionHeader('PROJECTS'),
           tile('Projects', Icons.folder_copy_outlined, ProjectsRoutes.list, ProjectsRoutes.listPath),
+          const _SectionHeader('PROGRAMMING'),
+          tile('Code Cards', Icons.code, CodeCardsRoutes.list, CodeCardsRoutes.listPath),
         ],
       ),
     );

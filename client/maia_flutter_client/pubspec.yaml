@@ -41,6 +41,9 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_speed_dial: ^7.0.0
   go_router: ^18.1.4
+  flutter_markdown_plus: ^1.0.12
+  re_highlight: ^0.0.3
+  markdown: ^7.3.1
 
 dev_dependencies:
   flutter_test:

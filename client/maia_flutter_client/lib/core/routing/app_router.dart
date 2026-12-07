@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_routes.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/captcha/captcha_routes.dart';
+import '../../features/code_cards/code_cards_routes.dart';
 import '../../features/dictionary/dictionary_routes.dart';
 import '../../features/home/home_routes.dart';
 import '../../features/projects/projects_routes.dart';
@@ -25,6 +26,7 @@ final routeAccessRules = RouteAccessRules(
   loginRequiredPaths: [
     SettingsRoutes.settingsPath,
     '${ProjectsRoutes.listPath}/', // szczegóły projektu; sama lista ma widok dla gościa
+    '${CodeCardsRoutes.listPath}/', // talia, nauka, edytor; sama lista ma widok dla gościa
   ],
 );
 
@@ -56,6 +58,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ...SentencesRoutes.branches(),
           TodosRoutes.branch(),
           ProjectsRoutes.branch(),
+          CodeCardsRoutes.branch(),
           SettingsRoutes.branch(),
           DictionaryRoutes.branch(),
           TestRoutes.branch(),

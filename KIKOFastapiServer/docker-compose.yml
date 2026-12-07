@@ -67,6 +67,19 @@ services:
       - ./projects-microservice/.env # SECRET_KEY i ALGORITHM (takie same jak w auth)
     restart: always
 
+  code_cards:
+    build: ./code-cards-microservice
+    container_name: maia-code-cards
+    volumes:
+      - ./databases:/app/db
+    ports:
+      - "8006:8006"    #TODO remove at production
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:////app/db/code_cards.db
+    env_file:
+      - ./code-cards-microservice/.env # SECRET_KEY i ALGORITHM (takie same jak w auth)
+    restart: always
+
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: cloudflared-tunnel
@@ -80,3 +93,4 @@ services:
       - sentences
       - todos
       - projects
+      - code_cards

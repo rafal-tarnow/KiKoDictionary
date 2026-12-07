@@ -36,7 +36,7 @@ GDRIVE_FOLDER="${GDRIVE_FOLDER:-KiKo_Backupy}"
 KEEP_DAYS="${KEEP_DAYS:-0}"
 
 # Bazy do backupu (nazwy plikow w LIVE_DIR)
-DATABASES=(captcha.db users.db sentences.db todos.db projects.db)
+DATABASES=(captcha.db users.db sentences.db todos.db projects.db code_cards.db)
 # ==============================================
 
 TIMESTAMP="$(date +%Y-%m-%d_%H-%M)"

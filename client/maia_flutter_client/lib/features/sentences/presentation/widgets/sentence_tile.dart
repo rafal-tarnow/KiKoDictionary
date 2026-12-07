@@ -1,7 +1,6 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/blur_reveal.dart';
 import '../../data/sentence_model.dart';
 import '../delete_sentence_controller.dart';
 import '../sentences_provider.dart';
@@ -302,11 +301,9 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-/// Tekst, który można rozmyć. Rozmyty tekst nie jest czytany przez czytniki ekranu
-/// (inaczej "podpowiadałby" odpowiedź) i odkrywa się po dotknięciu.
+/// Tekst, który można rozmyć (tryb nauki). Rozmyty tekst nie jest czytany przez
+/// czytniki ekranu (inaczej "podpowiadałby" odpowiedź) i odkrywa się po dotknięciu.
 class _HideableText extends StatelessWidget {
-  static const double _blurSigma = 6;
-
   final String text;
   final TextStyle style;
   final bool isHidden;
@@ -316,27 +313,6 @@ class _HideableText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textWidget = Text(text, style: style);
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: isHidden ? _blurSigma : 0),
-      duration: const Duration(milliseconds: 200),
-      child: textWidget,
-      builder: (context, sigma, child) {
-        if (sigma == 0) return child!;
-        final blurred = ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal),
-          child: child,
-        );
-        if (!isHidden) return blurred; // w trakcie animacji odkrywania
-        return Semantics(
-          button: true,
-          label: "Hidden text. Tap to reveal.",
-          child: ExcludeSemantics(
-            child: GestureDetector(onTap: onReveal, behavior: HitTestBehavior.opaque, child: blurred),
-          ),
-        );
-      },
-    );
+    return BlurReveal(isHidden: isHidden, onReveal: onReveal, child: Text(text, style: style));
   }
 }
