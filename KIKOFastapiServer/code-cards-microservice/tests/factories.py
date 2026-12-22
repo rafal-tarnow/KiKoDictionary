@@ -56,6 +56,7 @@ async def deck_names(client: AsyncClient, headers: dict[str, str]) -> list[str]:
 
 
 async def card_questions(client: AsyncClient, headers: dict[str, str], deck_id: int) -> list[str]:
-    response = await client.get(cards_url(deck_id), headers=headers)
+    """Pytania w kolejnosci wyswietlania (gora listy najpierw)."""
+    response = await client.get(cards_url(deck_id), params={"per_page": 100}, headers=headers)
     assert response.status_code == 200, response.text
-    return [card["question"] for card in response.json()]
+    return [card["question"] for card in response.json()["data"]]

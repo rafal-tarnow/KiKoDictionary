@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_error_handler.dart';
 import '../../data/cards_repository.dart';
+import '../../data/models/code_card.dart';
 import '../../data/models/review.dart';
 import '../../domain/action_result.dart';
 import 'code_cards_session_provider.dart';
@@ -105,6 +106,19 @@ class ReviewController extends AutoDisposeFamilyNotifier<ReviewState, int> {
     state = state.copyWith(isRevealed: true);
   }
 
+  /// Karta poprawiona w edytorze w trakcie nauki: zmienia się tylko treść,
+  /// kolejka i odsłonięta odpowiedź zostają.
+  void applyEdit(int cardId, CardDraft draft) {
+    state = state.copyWith(
+      queue: [
+        for (final item in state.queue)
+          item.card.id == cardId
+              ? ReviewItem(card: item.card.withContent(draft), nextIntervals: item.nextIntervals)
+              : item,
+      ],
+    );
+  }
+
   Future<ActionResult> rate(ReviewRating rating) async {
     final current = state.current;
     if (current == null || !state.isRevealed || state.isSubmitting) return const ActionSuccess();
@@ -115,8 +129,8 @@ class ReviewController extends AutoDisposeFamilyNotifier<ReviewState, int> {
       final reviewed = await _repository.reviewCard(_deckId, current.card.id, rating);
       if (session != _session) return const ActionSuccess();
 
-      // Lista kart talii (ekran pod spodem) od razu pokazuje nowy termin
-      ref.read(deckCardsControllerProvider(_deckId).notifier).applyServerCard(reviewed.card);
+      // Lista kart talii (ekran pod spodem) od razu pokazuje nowy termin i liczniki
+      ref.read(deckCardsControllerProvider(_deckId).notifier).applyProgress(reviewed.card);
 
       final rest = state.queue.skip(1).toList();
       final isAgain = rating == ReviewRating.again;

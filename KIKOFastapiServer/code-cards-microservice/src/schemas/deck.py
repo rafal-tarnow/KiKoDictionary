@@ -52,5 +52,7 @@ class DeckRead(ApiModel):
     card_count: int = 0
     due_count: int = 0
     new_count: int = 0
+    # Najblizszy przyszly termin powtorki (None = nic nie czeka)
+    next_due_at: datetime | None = None
     created_at: datetime
     updated_at: datetime

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/widgets/pagination_bar.dart';
 import '../../code_cards_routes.dart';
 import '../../data/models/code_card.dart';
 import '../../data/models/deck.dart';
@@ -17,7 +18,7 @@ import '../widgets/deck_tile.dart';
 
 enum _DeckMenuAction { edit, delete }
 
-/// Poziom 2 (`/code/:deckId`): karty talii (przeciągalne), przycisk nauki i statystyki.
+/// Poziom 2 (`/code/:deckId`): karty talii strona po stronie (przeciągalne), przycisk nauki i statystyki.
 class DeckDetailsView extends ConsumerStatefulWidget {
   final int deckId;
 
@@ -31,6 +32,8 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
   /// Odpowiedzi domyślnie rozmyte - lista kart też służy do szybkiej nauki.
   bool _hideAnswers = true;
 
+  final _scrollController = ScrollController();
+
   int get _deckId => widget.deckId;
 
   DeckCardsController get _controller => ref.read(deckCardsControllerProvider(_deckId).notifier);
@@ -43,8 +46,10 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
         return;
       case CodeCardAction.moveToTop:
         result = await _controller.moveToTop(card.id);
+        if (result.isSuccess) _showMoved(toTop: true);
       case CodeCardAction.moveToBottom:
         result = await _controller.moveToBottom(card.id);
+        if (result.isSuccess) _showMoved(toTop: false);
       case CodeCardAction.resetProgress:
         final confirmed = await showCodeCardsConfirmDialog(
           context,
@@ -67,6 +72,37 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
   }
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  /// Karta mogła trafić na inną stronę - komunikat pozwala od razu tam przejść.
+  void _showMoved({required bool toTop}) {
+    if (!mounted) return;
+    final state = ref.read(deckCardsControllerProvider(_deckId));
+    final targetPage = toTop ? 1 : state.totalPages;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(toTop ? "Moved to the top of the deck." : "Moved to the end of the deck."),
+          behavior: SnackBarBehavior.floating,
+          persist: false, // komunikat z przyciskiem akcji domyślnie nie znika sam
+          showCloseIcon: true,
+          action: state.currentPage == targetPage
+              ? null
+              : SnackBarAction(
+                  label: "GO TO PAGE $targetPage",
+                  onPressed: () {
+                    if (mounted) _controller.loadPage(targetPage);
+                  },
+                ),
+        ),
+      );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final deck = ref.watch(decksControllerProvider.select((s) => s.findById(_deckId)));
     final decksReady = ref.watch(decksControllerProvider.select((s) => !s.isLoading && s.errorMessage == null));
@@ -75,6 +111,9 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
     if (deck == null && decksReady) return _buildNotFound(context);
 
     final state = ref.watch(deckCardsControllerProvider(_deckId));
+    ref.listen(deckCardsControllerProvider(_deckId).select((s) => s.scrollToTopCount), (_, _) {
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    });
 
     return AppScaffold(
       title: deck?.name ?? "Deck",
@@ -95,7 +134,7 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
           onPressed: () => setState(() => _hideAnswers = !_hideAnswers),
           icon: Icon(_hideAnswers ? Icons.visibility_outlined : Icons.visibility_off_outlined),
         ),
-        CodeCardsRefreshButton(isLoading: state.isLoading, onPressed: _controller.loadCards),
+        CodeCardsRefreshButton(isLoading: state.isLoading, onPressed: _controller.refresh),
         if (deck != null)
           PopupMenuButton<_DeckMenuAction>(
             tooltip: 'More actions',
@@ -129,10 +168,18 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
         icon: const Icon(Icons.add),
         label: const Text("NEW CARD"),
       ),
+      bottomNavigationBar: state.totalPages > 1
+          ? PaginationBar(
+              currentPage: state.currentPage,
+              totalPages: state.totalPages,
+              onPrevious: state.isFirstPage || state.isLoading ? null : _controller.previousPage,
+              onNext: state.isLastPage || state.isLoading ? null : _controller.nextPage,
+            )
+          : null,
       body: Column(
         children: [
           if (state.errorMessage != null)
-            CodeCardsErrorBanner(message: state.errorMessage!, onRetry: _controller.loadCards),
+            CodeCardsErrorBanner(message: state.errorMessage!, onRetry: _controller.refresh),
           if (state.isLoading && state.cards.isNotEmpty) const LinearProgressIndicator(minHeight: 3),
           Expanded(child: _buildBody(context, state, deck)),
         ],
@@ -162,7 +209,7 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    final header = deck == null ? null : _DeckHeader(deck: deck, cards: state.cards);
+    final header = deck == null ? null : _DeckHeader(deck: deck);
     if (state.cards.isEmpty) {
       return Column(
         children: [
@@ -184,8 +231,9 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
     }
 
     return RefreshIndicator(
-      onRefresh: _controller.loadCards,
+      onRefresh: _controller.refresh,
       child: ReorderableListView.builder(
+        scrollController: _scrollController,
         header: header,
         padding: const EdgeInsets.only(bottom: 88), // odstęp na FAB
         itemCount: state.cards.length,
@@ -203,6 +251,8 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
             child: CodeCardTile(
               card: card,
               index: index,
+              isFirstOverall: state.isFirstOverall(index),
+              isLastOverall: state.isLastOverall(index),
               hideAnswer: _hideAnswers,
               onAction: (action) => _onCardAction(card, action),
             ),
@@ -214,27 +264,18 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
 }
 
 /// Opis talii, liczniki i główny przycisk "Study now".
-/// Liczniki pochodzą z aktualnej listy kart (źródło prawdy w tym widoku).
+/// Liczniki dotyczą całej talii (liczy je serwer), a nie tylko widocznej strony.
 class _DeckHeader extends StatelessWidget {
   final Deck deck;
-  final List<CodeCard> cards;
 
-  const _DeckHeader({required this.deck, required this.cards});
+  const _DeckHeader({required this.deck});
 
   @override
   Widget build(BuildContext context) {
     final color = deck.displayColor;
     final now = DateTime.now();
-    final due = cards.where((card) => card.isDue(now)).length;
-    final fresh = cards.where((card) => card.isNew).length;
-    final toStudy = due + fresh;
-    final stats = deck.copyWith(cardCount: cards.length, dueCount: due, newCount: fresh);
-
-    DateTime? nextDue;
-    for (final card in cards) {
-      final dueAt = card.dueAt;
-      if (dueAt != null && dueAt.isAfter(now) && (nextDue == null || dueAt.isBefore(nextDue))) nextDue = dueAt;
-    }
+    final toStudy = deck.toStudyCount;
+    final nextDue = deck.nextDueAt;
 
     return Container(
       width: double.infinity,
@@ -252,8 +293,8 @@ class _DeckHeader extends StatelessWidget {
             Text(deck.description!, style: TextStyle(color: Colors.grey.shade800, height: 1.4)),
             const SizedBox(height: 10),
           ],
-          DeckStatsRow(deck: stats),
-          if (cards.isNotEmpty) ...[
+          DeckStatsRow(deck: deck),
+          if (deck.cardCount > 0) ...[
             const SizedBox(height: 12),
             if (toStudy > 0)
               SizedBox(

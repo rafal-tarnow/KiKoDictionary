@@ -33,6 +33,8 @@ odpowiedzi `{"detail": ..., "error_code": ...}`.
 
 Sortowanie działa jak w `projects-microservice` (`position: float`, średnia sąsiadów,
 przenumerowanie przy zbyt małej przerwie) — patrz `src/services/ordering.py`.
+Karty są wyświetlane od największej pozycji, więc nowa karta trafia na górę listy.
+W tej samej kolejności (od góry) sesja nauki podaje nowe karty.
 
 ### Powtórki (spaced repetition, `src/domain/srs.py`)
 
@@ -54,14 +56,14 @@ Pola karty: `due_at` (`null` = nowa), `interval_days`, `ease_factor`, `repetitio
 
 | Metoda | Ścieżka | Opis |
 |---|---|---|
-| GET | `/decks` | lista talii (z `card_count`, `due_count`, `new_count`) |
+| GET | `/decks` | lista talii (z `card_count`, `due_count`, `new_count`, `next_due_at`) |
 | POST | `/decks` | nowa talia (`name`, `description?`, `color?` `#RRGGBB`, `code_language?` np. `python`) |
 | GET / PATCH / DELETE | `/decks/{id}` | odczyt / częściowa edycja / usunięcie (razem z kartami) |
 | POST | `/decks/{id}/reorder` | `{"prev_id": 1, "next_id": 2}` |
-| GET | `/decks/{id}/cards` | wszystkie karty talii (w kolejności) |
-| POST | `/decks/{id}/cards` | nowa karta (`question`, `answer` – Markdown, `at_top?`) |
+| GET | `/decks/{id}/cards?page=1&per_page=10` | jedna strona kart, najnowsze na górze: `{data, page, per_page, total, total_pages}` (`per_page` max 100) |
+| POST | `/decks/{id}/cards` | nowa karta (`question`, `answer` – Markdown, `at_top?`); domyślnie na górze listy, `at_top: false` → na końcu |
 | GET / PATCH / DELETE | `/decks/{id}/cards/{card_id}` | odczyt / edycja / usunięcie |
-| POST | `/decks/{id}/cards/{card_id}/reorder` | `{"prev_id": 1, "next_id": 2}` |
+| POST | `/decks/{id}/cards/{card_id}/reorder` | `{"prev_id": 1, "next_id": 2}` (karta nad / pod nowym miejscem; na granicy strony wystarczy jedna) |
 | POST | `/decks/{id}/cards/{card_id}/move-to-top` · `/move-to-bottom` | na początek / koniec talii |
 | POST | `/decks/{id}/cards/{card_id}/reset-progress` | karta znowu „nowa” |
 | GET | `/decks/{id}/review?limit=20` | karty do nauki: najpierw zaległe, potem nowe; każda z `next_intervals` (sekundy dla again/hard/good/easy) |

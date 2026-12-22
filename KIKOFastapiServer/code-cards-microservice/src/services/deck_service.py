@@ -11,7 +11,12 @@ from src.services.ordering import PositionManager
 
 def to_deck_read(deck: Deck, stats: DeckStats) -> DeckRead:
     return DeckRead.model_validate(deck).model_copy(
-        update={"card_count": stats.total, "due_count": stats.due, "new_count": stats.new}
+        update={
+            "card_count": stats.total,
+            "due_count": stats.due,
+            "new_count": stats.new,
+            "next_due_at": stats.next_due_at,
+        }
     )
 
 

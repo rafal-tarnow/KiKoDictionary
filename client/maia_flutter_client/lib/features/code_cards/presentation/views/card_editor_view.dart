@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_error_handler.dart';
 import '../../code_cards_routes.dart';
 import '../../data/models/code_card.dart';
 import '../../domain/action_result.dart';
@@ -8,6 +10,7 @@ import '../../domain/markdown_editing.dart';
 import '../code_cards_ui.dart';
 import '../controllers/deck_cards_controller.dart';
 import '../controllers/decks_controller.dart';
+import '../controllers/review_controller.dart';
 import '../widgets/code_cards_status_views.dart';
 import '../widgets/markdown_content.dart';
 import '../widgets/markdown_cheat_sheet.dart';
@@ -31,13 +34,16 @@ class CardEditorView extends ConsumerWidget {
     final codeLanguage = ref.watch(decksControllerProvider.select((s) => s.findById(deckId)?.codeLanguage));
     if (cardId == null) return _CardEditor(deckId: deckId, codeLanguage: codeLanguage);
 
-    final state = ref.watch(deckCardsControllerProvider(deckId));
-    final card = state.findById(cardId!);
+    final provider = editedCardProvider((deckId: deckId, cardId: cardId!));
+    final state = ref.watch(provider);
+    final card = state.valueOrNull;
     if (card != null) {
       return _CardEditor(key: ValueKey(card.id), deckId: deckId, card: card, codeLanguage: codeLanguage);
     }
 
-    // Edytor otwarty z linku: czekamy, aż lista kart talii się załaduje
+    // Edytor otwarty z linku: karta dopiero się pobiera
+    final error = state.error;
+    final isMissing = error is DioException && error.response?.statusCode == 404;
     return Scaffold(
       appBar: AppBar(
         leading: CloseButton(onPressed: () => CodeCardsRoutes.back(context, deckId: deckId)),
@@ -47,8 +53,10 @@ class CardEditorView extends ConsumerWidget {
           ? const Center(child: CircularProgressIndicator())
           : CodeCardsEmptyState(
               icon: Icons.search_off,
-              title: state.errorMessage == null ? "Card not found." : "Could not load the card.",
-              message: state.errorMessage ?? "It may have been deleted or the link is no longer valid.",
+              title: isMissing ? "Card not found." : "Could not load the card.",
+              message: isMissing
+                  ? "It may have been deleted or the link is no longer valid."
+                  : ApiErrorHandler.getErrorMessage(error!),
               action: FilledButton(
                 onPressed: () => CodeCardsRoutes.openDeck(context, deckId),
                 child: const Text("BACK TO DECK"),
@@ -145,6 +153,9 @@ class _CardEditorState extends ConsumerState<_CardEditor> with SingleTickerProvi
 
     setState(() => _isSaving = false);
     if (result.isSuccess) {
+      // Edytor otwarty w trakcie nauki: sesja pod spodem ma pokazać poprawioną treść
+      final review = reviewControllerProvider(widget.deckId);
+      if (!_isNew && ref.exists(review)) ref.read(review.notifier).applyEdit(widget.card!.id, draft);
       _saved = true;
       CodeCardsRoutes.back(context, deckId: widget.deckId);
     } else {

@@ -21,6 +21,11 @@ class DecksRepository {
     return response.data!.map((json) => Deck.fromJson(json as Map<String, dynamic>)).toList();
   }
 
+  Future<Deck> getDeck(int deckId) async {
+    final response = await _dio.get<Map<String, dynamic>>('$_basePath/$deckId');
+    return Deck.fromJson(response.data!);
+  }
+
   Future<Deck> createDeck(DeckDraft draft) async {
     final response = await _dio.post<Map<String, dynamic>>(_basePath, data: draft.toJson());
     return Deck.fromJson(response.data!);

@@ -13,12 +13,14 @@ class DeckStats:
     total: int = 0
     due: int = 0  # karty juz powtarzane, ktorych termin minal
     new: int = 0  # karty jeszcze nigdy nie powtarzane
+    next_due_at: datetime | None = None  # najblizszy termin w przyszlosci
 
 
 def _stats_columns(now: datetime) -> tuple:
     due = func.coalesce(func.sum(case(((Card.due_at.is_not(None)) & (Card.due_at <= now), 1), else_=0)), 0)
     new = func.coalesce(func.sum(case((Card.id.is_not(None) & Card.due_at.is_(None), 1), else_=0)), 0)
-    return func.count(Card.id), due, new
+    next_due_at = func.min(case((Card.due_at > now, Card.due_at)))
+    return func.count(Card.id), due, new, next_due_at
 
 
 class DeckRepository(PositionedRepository[Deck]):
@@ -41,9 +43,8 @@ class DeckRepository(PositionedRepository[Deck]):
             .order_by(Deck.position.asc(), Deck.id.asc())
         )
         rows = (await self.session.execute(query)).all()
-        return [(deck, DeckStats(total=t, due=d, new=n)) for deck, t, d, n in rows]
+        return [(deck, DeckStats(*stats)) for deck, *stats in rows]
 
     async def get_stats(self, deck_id: int, now: datetime) -> DeckStats:
         query = select(*_stats_columns(now)).where(Card.deck_id == deck_id)
-        total, due, new = (await self.session.execute(query)).one()
-        return DeckStats(total=total, due=due, new=new)
+        return DeckStats(*(await self.session.execute(query)).one())

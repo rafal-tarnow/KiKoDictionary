@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'code_cards_dio_provider.dart';
+import 'models/cards_page.dart';
 import 'models/code_card.dart';
 import 'models/review.dart';
 
@@ -17,16 +18,23 @@ class CardsRepository {
   static String _deckPath(int deckId) => '/api/v1/decks/$deckId';
   static String _cardsPath(int deckId) => '${_deckPath(deckId)}/cards';
 
-  Future<List<CodeCard>> getCards(int deckId) async {
-    final response = await _dio.get<List<dynamic>>(_cardsPath(deckId));
-    return response.data!.map((json) => CodeCard.fromJson(json as Map<String, dynamic>)).toList();
+  /// Jedna strona kart; strony liczone od 1, najnowsze karty na górze pierwszej.
+  Future<CardsPage> getCards(int deckId, {required int page, int perPage = 10}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      _cardsPath(deckId),
+      queryParameters: {'page': page, 'per_page': perPage},
+    );
+    return CardsPage.fromJson(response.data!);
   }
 
-  Future<CodeCard> createCard(int deckId, CardDraft draft, {bool atTop = false}) async {
-    final response = await _dio.post<Map<String, dynamic>>(
-      _cardsPath(deckId),
-      data: {...draft.toJson(), 'at_top': atTop},
-    );
+  Future<CodeCard> getCard(int deckId, int cardId) async {
+    final response = await _dio.get<Map<String, dynamic>>('${_cardsPath(deckId)}/$cardId');
+    return CodeCard.fromJson(response.data!);
+  }
+
+  /// Nowa karta trafia na samą górę listy.
+  Future<CodeCard> createCard(int deckId, CardDraft draft) async {
+    final response = await _dio.post<Map<String, dynamic>>(_cardsPath(deckId), data: draft.toJson());
     return CodeCard.fromJson(response.data!);
   }
 

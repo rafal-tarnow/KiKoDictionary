@@ -55,7 +55,8 @@ class TestReviewSession:
 
         body = (await client.get(review_url(deck["id"]), headers=user_a)).json()
 
-        assert [item["card"]["question"] for item in body["cards"]] == ["first", "second", "third"]
+        # Od gory listy, czyli od ostatnio dodanej
+        assert [item["card"]["question"] for item in body["cards"]] == ["third", "second", "first"]
         assert body["new_count"] == 3
         assert body["due_count"] == 0
         assert body["cards"][0]["next_intervals"] == {"again": 600, "hard": 43_200, "good": 86_400, "easy": 345_600}
@@ -107,11 +108,32 @@ class TestReviewSession:
         assert deck_stats["due_count"] == 2
         assert deck_stats["new_count"] == 0
 
+    async def test_deck_reports_the_nearest_future_review(
+        self, client: AsyncClient, user_a: Headers, deck: dict, clock: Clock
+    ) -> None:
+        async def next_due() -> list[str | None]:
+            single = (await client.get(f"/api/v1/decks/{deck['id']}", headers=user_a)).json()
+            listed = (await client.get("/api/v1/decks", headers=user_a)).json()[0]
+            return [single["next_due_at"], listed["next_due_at"]]
+
+        easy = await create_card(client, user_a, deck["id"])
+        good = await create_card(client, user_a, deck["id"])
+        assert await next_due() == [None, None]
+
+        await rate(client, user_a, deck["id"], easy["id"], "easy")  # +4 dni
+        await rate(client, user_a, deck["id"], good["id"], "good")  # +1 dzien
+        for value in await next_due():
+            assert datetime.fromisoformat(value) == START + timedelta(days=1)
+
+        clock.advance(days=2)  # "good" jest juz zalegla, wiec liczy sie "easy"
+        for value in await next_due():
+            assert datetime.fromisoformat(value) == START + timedelta(days=4)
+
     async def test_limit(self, client: AsyncClient, user_a: Headers, deck: dict, clock: Clock) -> None:
         for index in range(5):
             await create_card(client, user_a, deck["id"], question=f"Q{index}")
 
-        assert await session_questions(client, user_a, deck["id"], limit=2) == ["Q0", "Q1"]
+        assert await session_questions(client, user_a, deck["id"], limit=2) == ["Q4", "Q3"]
         response = await client.get(review_url(deck["id"]), params={"limit": 0}, headers=user_a)
         assert response.status_code == 422
 

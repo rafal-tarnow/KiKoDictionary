@@ -32,12 +32,12 @@ class TestCreateCard:
         assert card["repetitions"] == card["lapses"] == 0
         assert card["ease_factor"] == 2.5
 
-    async def test_cards_are_appended_or_inserted_at_top(self, client: AsyncClient, user_a: Headers, deck: dict) -> None:
+    async def test_new_cards_go_to_the_top_or_the_end(self, client: AsyncClient, user_a: Headers, deck: dict) -> None:
         await create_card(client, user_a, deck["id"], question="first")
         await create_card(client, user_a, deck["id"], question="second")
-        await create_card(client, user_a, deck["id"], question="top", at_top=True)
+        await create_card(client, user_a, deck["id"], question="end", at_top=False)
 
-        assert await card_questions(client, user_a, deck["id"]) == ["top", "first", "second"]
+        assert await card_questions(client, user_a, deck["id"]) == ["second", "first", "end"]
 
     @pytest.mark.parametrize(
         "payload",
@@ -120,7 +120,8 @@ class TestReadUpdateDeleteCard:
 class TestOrdering:
     @pytest.fixture
     async def cards(self, client: AsyncClient, user_a: Headers, deck: dict) -> dict[str, int]:
-        return {q: (await create_card(client, user_a, deck["id"], question=q))["id"] for q in "ABCD"}
+        # Nowa karta trafia na gore, wiec dodajemy od konca -> na ekranie: A, B, C, D
+        return {q: (await create_card(client, user_a, deck["id"], question=q))["id"] for q in "DCBA"}
 
     async def test_reorder_between_neighbours(
         self, client: AsyncClient, user_a: Headers, deck: dict, cards: dict[str, int]
@@ -133,6 +134,49 @@ class TestOrdering:
 
         assert response.status_code == 200
         assert await card_questions(client, user_a, deck["id"]) == list("ADBC")
+
+    @pytest.mark.parametrize(
+        ("card", "neighbours", "expected"),
+        [
+            # Strona pokazuje tylko czesc talii: klient zna jednego sasiada
+            pytest.param("A", {"prev_id": "C"}, "BCAD", id="dropped-last-on-a-page"),
+            pytest.param("D", {"next_id": "B"}, "ADBC", id="dropped-first-on-a-page"),
+            pytest.param("A", {"prev_id": "D"}, "BCDA", id="end-of-the-deck"),
+            pytest.param("D", {"next_id": "A"}, "DABC", id="top-of-the-deck"),
+        ],
+    )
+    async def test_reorder_with_one_known_neighbour(
+        self,
+        client: AsyncClient,
+        user_a: Headers,
+        deck: dict,
+        cards: dict[str, int],
+        card: str,
+        neighbours: dict[str, str],
+        expected: str,
+    ) -> None:
+        response = await client.post(
+            f"{cards_url(deck['id'])}/{cards[card]}/reorder",
+            json={key: cards[question] for key, question in neighbours.items()},
+            headers=user_a,
+        )
+
+        assert response.status_code == 200
+        assert await card_questions(client, user_a, deck["id"]) == list(expected)
+
+    async def test_many_drops_in_one_place_keep_the_order(
+        self, client: AsyncClient, user_a: Headers, deck: dict, cards: dict[str, int]
+    ) -> None:
+        # Kazde upuszczenie polowi przerwe - w koncu talia musi zostac przenumerowana
+        for index in range(60):
+            moved, other = ("C", "B") if index % 2 == 0 else ("B", "C")
+            response = await client.post(
+                f"{cards_url(deck['id'])}/{cards[moved]}/reorder",
+                json={"prev_id": cards["A"], "next_id": cards[other]},
+                headers=user_a,
+            )
+            assert response.status_code == 200
+            assert await card_questions(client, user_a, deck["id"]) == ["A", moved, other, "D"]
 
     async def test_move_to_top_and_bottom(
         self, client: AsyncClient, user_a: Headers, deck: dict, cards: dict[str, int]
@@ -176,3 +220,47 @@ class TestOrdering:
         )
 
         assert response.status_code == 400
+
+
+class TestPagination:
+    @pytest.fixture
+    async def cards(self, client: AsyncClient, user_a: Headers, deck: dict) -> None:
+        for number in range(1, 13):
+            await create_card(client, user_a, deck["id"], question=str(number))
+
+    async def test_pages_show_newest_cards_first(
+        self, client: AsyncClient, user_a: Headers, deck: dict, cards: None
+    ) -> None:
+        async def page(**params: int) -> dict:
+            response = await client.get(cards_url(deck["id"]), params=params, headers=user_a)
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        first = await page()
+        assert [card["question"] for card in first["data"]] == [str(n) for n in range(12, 2, -1)]
+        assert (first["page"], first["per_page"], first["total"], first["total_pages"]) == (1, 10, 12, 2)
+
+        second = await page(page=2)
+        assert [card["question"] for card in second["data"]] == ["2", "1"]
+
+        beyond = await page(page=9, per_page=5)
+        assert beyond["data"] == []
+        assert beyond["total_pages"] == 3
+
+    async def test_empty_deck_has_one_empty_page(self, client: AsyncClient, user_a: Headers, deck: dict) -> None:
+        body = (await client.get(cards_url(deck["id"]), headers=user_a)).json()
+
+        assert body == {"data": [], "page": 1, "per_page": 10, "total": 0, "total_pages": 1}
+
+    @pytest.mark.parametrize("params", [{"page": 0}, {"per_page": 0}, {"per_page": 101}])
+    async def test_rejects_invalid_paging(
+        self, client: AsyncClient, user_a: Headers, deck: dict, params: dict
+    ) -> None:
+        response = await client.get(cards_url(deck["id"]), params=params, headers=user_a)
+
+        assert response.status_code == 422
+
+    async def test_foreign_user_cannot_list_cards(self, client: AsyncClient, user_b: Headers, deck: dict) -> None:
+        response = await client.get(cards_url(deck["id"]), headers=user_b)
+
+        assert response.status_code == 404

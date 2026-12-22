@@ -1,7 +1,9 @@
-from fastapi import APIRouter, status
+from typing import Annotated
+
+from fastapi import APIRouter, Query, status
 
 from src.api.deps import CardServiceDep, CurrentUserDep
-from src.schemas import CardCreate, CardRead, CardUpdate, ErrorResponse, ReorderRequest
+from src.schemas import CardCreate, CardPage, CardRead, CardUpdate, ErrorResponse, ReorderRequest
 
 # Karty zawsze w kontekscie talii: /decks/{deck_id}/cards/...
 router = APIRouter(
@@ -14,16 +16,22 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=list[CardRead], summary="List deck cards (in display order)")
-async def list_cards(deck_id: int, user: CurrentUserDep, service: CardServiceDep) -> list[CardRead]:
-    return await service.list_cards(user.id, deck_id)
+@router.get("", response_model=CardPage, summary="List deck cards, page by page (newest on top)")
+async def list_cards(
+    deck_id: int,
+    user: CurrentUserDep,
+    service: CardServiceDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+    per_page: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> CardPage:
+    return await service.list_cards(user.id, deck_id, page, per_page)
 
 
 @router.post(
     "",
     response_model=CardRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a card (end of the deck, or the top with at_top=true)",
+    summary="Create a card (top of the deck, or the end with at_top=false)",
     responses={status.HTTP_409_CONFLICT: {"model": ErrorResponse}},
 )
 async def create_card(deck_id: int, data: CardCreate, user: CurrentUserDep, service: CardServiceDep) -> CardRead:

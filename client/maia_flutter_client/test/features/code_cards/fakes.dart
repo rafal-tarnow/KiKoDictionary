@@ -1,13 +1,22 @@
 import 'package:dio/dio.dart';
 import 'package:maia_flutter_client/features/code_cards/data/cards_repository.dart';
 import 'package:maia_flutter_client/features/code_cards/data/decks_repository.dart';
+import 'package:maia_flutter_client/features/code_cards/data/models/cards_page.dart';
 import 'package:maia_flutter_client/features/code_cards/data/models/code_card.dart';
 import 'package:maia_flutter_client/features/code_cards/data/models/deck.dart';
 import 'package:maia_flutter_client/features/code_cards/data/models/review.dart';
 
 final _createdAt = DateTime.utc(2026, 1, 1);
 
-Deck buildDeck(int id, {String? name, int cards = 0, int due = 0, int newCards = 0, String? codeLanguage}) {
+Deck buildDeck(
+  int id, {
+  String? name,
+  int cards = 0,
+  int due = 0,
+  int newCards = 0,
+  DateTime? nextDueAt,
+  String? codeLanguage,
+}) {
   return Deck(
     id: id,
     name: name ?? 'Deck $id',
@@ -18,6 +27,7 @@ Deck buildDeck(int id, {String? name, int cards = 0, int due = 0, int newCards =
     cardCount: cards,
     dueCount: due,
     newCount: newCards,
+    nextDueAt: nextDueAt,
     createdAt: _createdAt,
     updatedAt: _createdAt,
   );
@@ -56,12 +66,12 @@ const defaultPreview = IntervalPreview({
   ReviewRating.easy: Duration(days: 4),
 });
 
-DioException serverError() {
+DioException serverError({int statusCode = 500}) {
   final options = RequestOptions(path: '/');
   return DioException(
     requestOptions: options,
     type: DioExceptionType.badResponse,
-    response: Response(requestOptions: options, statusCode: 500, data: {'detail': 'Boom'}),
+    response: Response(requestOptions: options, statusCode: statusCode, data: {'detail': 'Boom'}),
   );
 }
 
@@ -70,7 +80,10 @@ class FakeDecksRepository implements DecksRepository {
   List<Deck> decks;
   bool shouldFail = false;
 
-  FakeDecksRepository(this.decks);
+  /// Karty, z których liczone są statystyki talii (jak na serwerze).
+  final FakeCardsRepository? cards;
+
+  FakeDecksRepository(this.decks, {this.cards});
 
   void _maybeFail() {
     if (shouldFail) throw serverError();
@@ -79,7 +92,32 @@ class FakeDecksRepository implements DecksRepository {
   @override
   Future<List<Deck>> getDecks() async {
     _maybeFail();
-    return List.of(decks);
+    return [for (final deck in decks) _withStats(deck)];
+  }
+
+  @override
+  Future<Deck> getDeck(int deckId) async {
+    _maybeFail();
+    return _withStats(decks.firstWhere((deck) => deck.id == deckId));
+  }
+
+  Deck _withStats(Deck deck) {
+    if (cards == null) return deck;
+    final now = DateTime.now();
+    final deckCards = cards!.cards.where((card) => card.deckId == deck.id).toList();
+    final upcoming = [
+      for (final card in deckCards)
+        if (card.dueAt != null && card.dueAt!.isAfter(now)) card.dueAt!,
+    ]..sort();
+    return buildDeck(
+      deck.id,
+      name: deck.name,
+      codeLanguage: deck.codeLanguage,
+      cards: deckCards.length,
+      due: deckCards.where((card) => card.isDue(now)).length,
+      newCards: deckCards.where((card) => card.isNew).length,
+      nextDueAt: upcoming.firstOrNull,
+    );
   }
 
   @override
@@ -110,6 +148,7 @@ class FakeDecksRepository implements DecksRepository {
 }
 
 /// Repozytorium kart + sesji nauki w pamięci; zapisuje wywołania.
+/// [cards] są w kolejności wyświetlania (pierwsza = góra talii).
 class FakeCardsRepository implements CardsRepository {
   List<CodeCard> cards;
   bool shouldFail = false;
@@ -126,20 +165,37 @@ class FakeCardsRepository implements CardsRepository {
     if (shouldFail) throw serverError();
   }
 
+  CodeCard _store(CodeCard updated) {
+    cards = [for (final card in cards) card.id == updated.id ? updated : card];
+    return updated;
+  }
+
   CodeCard _find(int cardId) => cards.firstWhere((card) => card.id == cardId);
 
   @override
-  Future<List<CodeCard>> getCards(int deckId) async {
+  Future<CardsPage> getCards(int deckId, {required int page, int perPage = 10}) async {
     _maybeFail();
-    return cards.where((card) => card.deckId == deckId).toList();
+    final deckCards = cards.where((card) => card.deckId == deckId).toList();
+    return CardsPage(
+      cards: deckCards.skip((page - 1) * perPage).take(perPage).toList(),
+      totalPages: deckCards.isEmpty ? 1 : (deckCards.length / perPage).ceil(),
+    );
   }
 
   @override
-  Future<CodeCard> createCard(int deckId, CardDraft draft, {bool atTop = false}) async {
+  Future<CodeCard> getCard(int deckId, int cardId) async {
+    _maybeFail();
+    final card = cards.where((card) => card.deckId == deckId && card.id == cardId).firstOrNull;
+    if (card == null) throw serverError(statusCode: 404);
+    return card;
+  }
+
+  @override
+  Future<CodeCard> createCard(int deckId, CardDraft draft) async {
     _maybeFail();
     created.add(draft);
-    final card = buildCard(cards.length + 100, deckId: deckId, question: draft.question, answer: draft.answer);
-    cards = atTop ? [card, ...cards] : [...cards, card];
+    final card = buildCard(cards.length + 1000, deckId: deckId, question: draft.question, answer: draft.answer);
+    cards = [card, ...cards];
     return card;
   }
 
@@ -168,21 +224,25 @@ class FakeCardsRepository implements CardsRepository {
   Future<CodeCard> moveToTop(int deckId, int cardId) async {
     _maybeFail();
     actions.add('top $cardId');
-    return _find(cardId);
+    final card = _find(cardId);
+    cards = [card, ...cards.where((other) => other.id != cardId)];
+    return card;
   }
 
   @override
   Future<CodeCard> moveToBottom(int deckId, int cardId) async {
     _maybeFail();
     actions.add('bottom $cardId');
-    return _find(cardId);
+    final card = _find(cardId);
+    cards = [...cards.where((other) => other.id != cardId), card];
+    return card;
   }
 
   @override
   Future<CodeCard> resetProgress(int deckId, int cardId) async {
     _maybeFail();
     actions.add('reset $cardId');
-    return buildCard(cardId, deckId: deckId);
+    return _store(buildCard(cardId, deckId: deckId));
   }
 
   @override
@@ -210,6 +270,6 @@ class FakeCardsRepository implements CardsRepository {
       dueAt: DateTime.now().add(rating == ReviewRating.again ? const Duration(minutes: 10) : const Duration(days: 1)),
       repetitions: rating == ReviewRating.again ? 0 : 1,
     );
-    return ReviewItem(card: reviewed, nextIntervals: defaultPreview);
+    return ReviewItem(card: _store(reviewed), nextIntervals: defaultPreview);
   }
 }

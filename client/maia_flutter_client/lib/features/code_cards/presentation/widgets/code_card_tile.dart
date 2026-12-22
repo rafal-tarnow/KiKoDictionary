@@ -14,7 +14,13 @@ enum CodeCardAction { edit, moveToTop, moveToBottom, resetProgress, delete }
 /// Edycja jest dostępna tylko z menu "⋮" - żeby nauka nie otwierała edytora przypadkiem.
 class CodeCardTile extends StatefulWidget {
   final CodeCard card;
+
+  /// Pozycja na bieżącej stronie - potrzebna uchwytowi przeciągania.
   final int index;
+
+  /// Pierwsza / ostatnia karta całej talii - "Move to top" / "Move to end" nic by nie zmieniło.
+  final bool isFirstOverall;
+  final bool isLastOverall;
   final bool hideAnswer;
   final ValueChanged<CodeCardAction> onAction;
 
@@ -22,6 +28,8 @@ class CodeCardTile extends StatefulWidget {
     super.key,
     required this.card,
     required this.index,
+    this.isFirstOverall = false,
+    this.isLastOverall = false,
     required this.hideAnswer,
     required this.onAction,
   });
@@ -93,8 +101,18 @@ class _CodeCardTileState extends State<CodeCardTile> {
               onSelected: widget.onAction,
               itemBuilder: (context) => [
                 _menuItem(CodeCardAction.edit, Icons.edit, "Edit"),
-                _menuItem(CodeCardAction.moveToTop, Icons.vertical_align_top, "Move to top"),
-                _menuItem(CodeCardAction.moveToBottom, Icons.vertical_align_bottom, "Move to end"),
+                _menuItem(
+                  CodeCardAction.moveToTop,
+                  Icons.vertical_align_top,
+                  "Move to top",
+                  enabled: !widget.isFirstOverall,
+                ),
+                _menuItem(
+                  CodeCardAction.moveToBottom,
+                  Icons.vertical_align_bottom,
+                  "Move to end",
+                  enabled: !widget.isLastOverall,
+                ),
                 if (!card.isNew) _menuItem(CodeCardAction.resetProgress, Icons.restart_alt, "Reset progress"),
                 _menuItem(CodeCardAction.delete, Icons.delete, "Delete", color: Colors.red.shade700),
               ],
@@ -107,9 +125,16 @@ class _CodeCardTileState extends State<CodeCardTile> {
 
   void _toggleAnswer() => setState(() => _toggled = !_toggled);
 
-  PopupMenuItem<CodeCardAction> _menuItem(CodeCardAction value, IconData icon, String label, {Color? color}) {
+  PopupMenuItem<CodeCardAction> _menuItem(
+    CodeCardAction value,
+    IconData icon,
+    String label, {
+    Color? color,
+    bool enabled = true,
+  }) {
     return PopupMenuItem(
       value: value,
+      enabled: enabled,
       child: Row(
         children: [
           Icon(icon, size: 20, color: color),

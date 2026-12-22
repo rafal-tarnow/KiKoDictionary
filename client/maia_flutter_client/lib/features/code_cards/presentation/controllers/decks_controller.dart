@@ -40,6 +40,9 @@ class DecksController extends Notifier<DecksState> {
   /// wylogowaniu (lub zalogowaniu innego usera), jest ignorowana.
   int _session = 0;
 
+  /// Numer ostatniego odświeżenia danej talii - spóźniona, starsza odpowiedź jest pomijana.
+  final Map<int, int> _refreshRequests = {};
+
   DecksRepository get _repository => ref.read(decksRepositoryProvider);
 
   @override
@@ -126,13 +129,18 @@ class DecksController extends Notifier<DecksState> {
     }
   }
 
-  /// Wywoływane przez kontroler kart - liczniki na kafelkach talii
-  /// są aktualne bez ponownego pobierania listy.
-  void syncCardStats(int deckId, {required int total, required int due, required int newCards}) {
-    final deck = state.findById(deckId);
-    if (deck == null) return;
-    if (deck.cardCount == total && deck.dueCount == due && deck.newCount == newCards) return;
-    _replace(deck.copyWith(cardCount: total, dueCount: due, newCount: newCards));
+  /// Pobiera świeże liczniki talii (karty, zaległe, nowe, najbliższa powtórka).
+  /// Liczy je serwer - lista kart jest stronicowana, więc aplikacja nie zna całej talii.
+  Future<void> refreshDeck(int deckId) async {
+    if (state.findById(deckId) == null) return; // lista talii jeszcze się ładuje - przyniesie liczniki sama
+    final session = _session;
+    final request = _refreshRequests[deckId] = (_refreshRequests[deckId] ?? 0) + 1;
+    try {
+      final deck = await _repository.getDeck(deckId);
+      if (session == _session && request == _refreshRequests[deckId]) _replace(deck);
+    } catch (_) {
+      // Liczniki to dodatek: zostają poprzednie, a błąd sieci pokaże sama lista kart
+    }
   }
 
   void _replace(Deck updated) {

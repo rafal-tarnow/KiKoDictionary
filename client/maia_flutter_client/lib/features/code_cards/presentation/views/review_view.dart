@@ -10,6 +10,8 @@ import '../controllers/review_controller.dart';
 import '../widgets/code_cards_status_views.dart';
 import '../widgets/markdown_content.dart';
 
+enum _StudyMenuAction { edit }
+
 /// Tryb nauki (`/code/:deckId/study`): pytanie -> "Show answer" -> ocena.
 ///
 /// Przyciski są na dole ekranu (zasięg kciuka). Na komputerze: Spacja / Enter odsłania
@@ -129,34 +131,43 @@ class ReviewView extends ConsumerWidget {
               elevation: 1,
               color: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SectionLabel(
-                      text: current.card.isNew ? "NEW CARD" : "REVIEW",
-                      color: current.card.isNew ? Colors.blue.shade700 : Colors.orange.shade800,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SectionLabel(
+                          text: current.card.isNew ? "NEW CARD" : "REVIEW",
+                          color: current.card.isNew ? Colors.blue.shade700 : Colors.orange.shade800,
+                        ),
+                        const SizedBox(height: 12),
+                        MarkdownContent(data: current.card.question, fontSize: 17),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 200),
+                          alignment: Alignment.topCenter,
+                          child: state.isRevealed
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 16),
+                                      child: Divider(height: 1),
+                                    ),
+                                    _SectionLabel(text: "ANSWER", color: color),
+                                    const SizedBox(height: 12),
+                                    MarkdownContent(data: current.card.answer, fontSize: 16),
+                                  ],
+                                )
+                              : const SizedBox(width: double.infinity),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    MarkdownContent(data: current.card.question, fontSize: 17),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 200),
-                      alignment: Alignment.topCenter,
-                      child: state.isRevealed
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Divider(height: 1)),
-                                _SectionLabel(text: "ANSWER", color: color),
-                                const SizedBox(height: 12),
-                                MarkdownContent(data: current.card.answer, fontSize: 16),
-                              ],
-                            )
-                          : const SizedBox(width: double.infinity),
-                    ),
-                  ],
-                ),
+                  ),
+                  // Menu karty w jej prawym górnym rogu (jak na liście kart), na wysokości napisu "REVIEW"
+                  Positioned(top: 4, right: 4, child: _buildCardMenu(context, current, enabled: !state.isSubmitting)),
+                ],
               ),
             ),
           ),
@@ -168,6 +179,23 @@ class ReviewView extends ConsumerWidget {
           color: color,
           onReveal: _controller(ref).reveal,
           onRate: (rating) => _rate(context, ref, rating),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCardMenu(BuildContext context, ReviewItem current, {required bool enabled}) {
+    return PopupMenuButton<_StudyMenuAction>(
+      tooltip: 'More actions',
+      icon: const Icon(Icons.more_vert, color: Colors.grey),
+      enabled: enabled,
+      onSelected: (action) => switch (action) {
+        _StudyMenuAction.edit => CodeCardsRoutes.openCardFromStudy(context, deckId, current.card.id),
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(
+          value: _StudyMenuAction.edit,
+          child: Row(children: [Icon(Icons.edit, size: 20), SizedBox(width: 12), Text("Edit")]),
         ),
       ],
     );

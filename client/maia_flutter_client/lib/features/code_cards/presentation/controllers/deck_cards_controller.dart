@@ -9,13 +9,36 @@ import 'code_cards_session_provider.dart';
 import 'decks_controller.dart';
 
 class DeckCardsState extends Equatable {
+  /// Karty bieżącej strony (najnowsze na górze).
   final List<CodeCard> cards;
+  final int currentPage;
+  final int totalPages;
+
+  /// Rośnie, gdy lista ma się pokazać od góry (inna strona, nowa karta).
+  final int scrollToTopCount;
   final bool isLoading;
 
   /// Błąd ładowania listy (pokazywany jako pasek z przyciskiem "Retry").
   final String? errorMessage;
 
-  const DeckCardsState({this.cards = const [], this.isLoading = false, this.errorMessage});
+  const DeckCardsState({
+    this.cards = const [],
+    this.currentPage = 1,
+    this.totalPages = 1,
+    this.scrollToTopCount = 0,
+    this.isLoading = false,
+    this.errorMessage,
+  });
+
+  bool get isFirstPage => currentPage <= 1;
+
+  bool get isLastPage => currentPage >= totalPages;
+
+  /// Czy karta z pozycji [index] bieżącej strony jest pierwsza w całej talii.
+  bool isFirstOverall(int index) => isFirstPage && index == 0;
+
+  /// Czy karta z pozycji [index] bieżącej strony jest ostatnia w całej talii.
+  bool isLastOverall(int index) => isLastPage && index == cards.length - 1;
 
   CodeCard? findById(int id) {
     for (final card in cards) {
@@ -24,26 +47,37 @@ class DeckCardsState extends Equatable {
     return null;
   }
 
-  int get newCount => cards.where((card) => card.isNew).length;
-
-  int dueCount(DateTime now) => cards.where((card) => card.isDue(now)).length;
-
-  DeckCardsState copyWith({List<CodeCard>? cards, bool? isLoading, String? errorMessage}) {
+  DeckCardsState copyWith({
+    List<CodeCard>? cards,
+    int? currentPage,
+    int? totalPages,
+    int? scrollToTopCount,
+    bool? isLoading,
+    String? errorMessage,
+  }) {
     return DeckCardsState(
       cards: cards ?? this.cards,
+      currentPage: currentPage ?? this.currentPage,
+      totalPages: totalPages ?? this.totalPages,
+      scrollToTopCount: scrollToTopCount ?? this.scrollToTopCount,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage, // celowo bez fallbacku - każda zmiana stanu czyści błąd
     );
   }
 
   @override
-  List<Object?> get props => [cards, isLoading, errorMessage];
+  List<Object?> get props => [cards, currentPage, totalPages, scrollToTopCount, isLoading, errorMessage];
 }
 
-/// Karty jednej talii. `family` -> osobny stan per talia,
+/// Karty jednej talii, strona po stronie. `family` -> osobny stan per talia,
 /// `autoDispose` -> stan jest zwalniany po wyjściu z talii.
 class DeckCardsController extends AutoDisposeFamilyNotifier<DeckCardsState, int> {
+  static const int perPage = 10;
+
   int _session = 0;
+
+  /// Numer ostatniego ładowania - przy szybkim przechodzeniu między stronami liczy się tylko najnowsze.
+  int _loadRequest = 0;
 
   int get _deckId => arg;
 
@@ -57,132 +91,156 @@ class DeckCardsController extends AutoDisposeFamilyNotifier<DeckCardsState, int>
     final isAuthenticated = ref.watch(codeCardsSessionProvider);
     if (!isAuthenticated) return const DeckCardsState();
 
-    Future.microtask(loadCards);
+    Future.microtask(refresh);
     return const DeckCardsState(isLoading: true);
   }
 
-  Future<void> loadCards() async {
+  /// Bieżąca strona od nowa, razem z licznikami talii.
+  Future<void> refresh() => _reload(state.currentPage);
+
+  Future<void> nextPage() async {
+    if (!state.isLastPage) await loadPage(state.currentPage + 1);
+  }
+
+  Future<void> previousPage() async {
+    if (!state.isFirstPage) await loadPage(state.currentPage - 1);
+  }
+
+  Future<void> loadPage(int page, {bool scrollToTop = false}) async {
     final session = _session;
+    final request = ++_loadRequest;
+    bool isOutdated() => session != _session || request != _loadRequest;
+
     state = state.copyWith(isLoading: true);
     try {
-      final cards = await _repository.getCards(_deckId);
-      if (session != _session) return;
-      _setCards(cards);
+      var target = page;
+      var result = await _repository.getCards(_deckId, page: target, perPage: perPage);
+      if (isOutdated()) return;
+      if (result.cards.isEmpty && target > result.totalPages) {
+        // Strona przestała istnieć (np. usunięto z niej ostatnią kartę) - pokazujemy ostatnią
+        target = result.totalPages;
+        result = await _repository.getCards(_deckId, page: target, perPage: perPage);
+        if (isOutdated()) return;
+      }
+      final showTop = scrollToTop || target != state.currentPage;
+      state = state.copyWith(
+        cards: result.cards,
+        scrollToTopCount: state.scrollToTopCount + (showTop ? 1 : 0),
+        currentPage: target,
+        totalPages: result.totalPages,
+        isLoading: false,
+      );
     } catch (e) {
-      if (session != _session) return;
+      if (isOutdated()) return;
       state = state.copyWith(isLoading: false, errorMessage: ApiErrorHandler.getErrorMessage(e));
     }
   }
 
-  Future<ActionResult> createCard(CardDraft draft, {bool atTop = false}) async {
-    final session = _session;
-    try {
-      final created = await _repository.createCard(_deckId, draft, atTop: atTop);
-      if (session == _session) _setCards(atTop ? [created, ...state.cards] : [...state.cards, created]);
-      return const ActionSuccess();
-    } catch (e) {
-      return ActionFailure(ApiErrorHandler.getErrorMessage(e));
-    }
+  /// Nowa karta trafia na górę listy, więc pokazujemy początek pierwszej strony.
+  Future<ActionResult> createCard(CardDraft draft) {
+    return _changeAndReload(() => _repository.createCard(_deckId, draft), showTop: true);
+  }
+
+  Future<ActionResult> deleteCard(int cardId) {
+    return _changeAndReload(() => _repository.deleteCard(_deckId, cardId));
+  }
+
+  /// Na samą górę talii (początek pierwszej strony) - także z dalszych stron.
+  Future<ActionResult> moveToTop(int cardId) {
+    return _changeAndReload(() => _repository.moveToTop(_deckId, cardId));
+  }
+
+  /// Na sam koniec talii (dół ostatniej strony).
+  Future<ActionResult> moveToBottom(int cardId) {
+    return _changeAndReload(() => _repository.moveToBottom(_deckId, cardId));
   }
 
   Future<ActionResult> updateCard(int cardId, CardDraft draft) async {
     final session = _session;
     try {
       final updated = await _repository.updateCard(_deckId, cardId, draft);
-      if (session == _session) applyServerCard(updated);
+      if (session == _session) _replace(updated);
       return const ActionSuccess();
     } catch (e) {
       return ActionFailure(ApiErrorHandler.getErrorMessage(e));
     }
-  }
-
-  Future<ActionResult> deleteCard(int cardId) async {
-    final session = _session;
-    final previous = state.cards;
-    _setCards(previous.where((card) => card.id != cardId).toList());
-    try {
-      await _repository.deleteCard(_deckId, cardId);
-      return const ActionSuccess();
-    } catch (e) {
-      if (session == _session) _setCards(previous);
-      return ActionFailure(ApiErrorHandler.getErrorMessage(e));
-    }
-  }
-
-  /// Indeksy z `ReorderableListView.onReorderItem`.
-  Future<ActionResult> reorderCards(int oldIndex, int newIndex) async {
-    final result = reorderList(state.cards, oldIndex, newIndex);
-    if (result == null) return const ActionSuccess();
-
-    return _moveOptimistically(
-      result.items,
-      () => _repository.reorderCard(
-        _deckId,
-        result.moved.id,
-        previousId: result.previous?.id,
-        nextId: result.next?.id,
-      ),
-    );
-  }
-
-  Future<ActionResult> moveToTop(int cardId) {
-    final index = state.cards.indexWhere((card) => card.id == cardId);
-    if (index <= 0) return Future.value(const ActionSuccess());
-    final reordered = [state.cards[index], ...state.cards.where((card) => card.id != cardId)];
-    return _moveOptimistically(reordered, () => _repository.moveToTop(_deckId, cardId));
-  }
-
-  Future<ActionResult> moveToBottom(int cardId) {
-    final index = state.cards.indexWhere((card) => card.id == cardId);
-    if (index == -1 || index == state.cards.length - 1) return Future.value(const ActionSuccess());
-    final reordered = [...state.cards.where((card) => card.id != cardId), state.cards[index]];
-    return _moveOptimistically(reordered, () => _repository.moveToBottom(_deckId, cardId));
   }
 
   Future<ActionResult> resetProgress(int cardId) async {
     final session = _session;
     try {
       final updated = await _repository.resetProgress(_deckId, cardId);
-      if (session == _session) applyServerCard(updated);
+      if (session == _session) applyProgress(updated);
       return const ActionSuccess();
     } catch (e) {
       return ActionFailure(ApiErrorHandler.getErrorMessage(e));
     }
   }
 
-  /// Aktualna wersja karty z serwera (np. po ocenie w trybie nauki).
-  void applyServerCard(CodeCard updated) {
-    if (state.findById(updated.id) == null) return;
-    _setCards([for (final card in state.cards) card.id == updated.id ? updated : card]);
-  }
+  /// Przeciąganie w obrębie bieżącej strony. Indeksy z `ReorderableListView.onReorderItem`.
+  Future<ActionResult> reorderCards(int oldIndex, int newIndex) async {
+    final result = reorderList(state.cards, oldIndex, newIndex);
+    if (result == null) return const ActionSuccess();
 
-  Future<ActionResult> _moveOptimistically(List<CodeCard> reordered, Future<CodeCard> Function() request) async {
     final session = _session;
+    final page = state.currentPage;
     final previous = state.cards;
-    _setCards(reordered); // UI nie "skacze" w oczekiwaniu na serwer
+    state = state.copyWith(cards: result.items); // UI nie "skacze" w oczekiwaniu na serwer
     try {
-      final updated = await request();
-      if (session == _session) applyServerCard(updated);
+      final updated = await _repository.reorderCard(
+        _deckId,
+        result.moved.id,
+        previousId: result.previous?.id,
+        nextId: result.next?.id,
+      );
+      if (session == _session) _replace(updated);
       return const ActionSuccess();
     } catch (e) {
       if (session != _session) return const ActionSuccess();
-      _setCards(previous);
-      await loadCards(); // Synchronizacja z serwerem po nieudanej operacji
+      if (state.currentPage == page) state = state.copyWith(cards: previous);
+      await refresh(); // Synchronizacja z serwerem po nieudanej operacji
       return ActionFailure(ApiErrorHandler.getErrorMessage(e));
     }
   }
 
-  /// Każda zmiana listy aktualizuje też liczniki na kafelku talii.
-  void _setCards(List<CodeCard> cards) {
-    state = state.copyWith(cards: cards, isLoading: false);
-    ref.read(decksControllerProvider.notifier).syncCardStats(
-          _deckId,
-          total: cards.length,
-          due: state.dueCount(DateTime.now()),
-          newCards: state.newCount,
-        );
+  /// Nowy stan powtórek karty (ocena w trybie nauki, reset postępu).
+  /// Karta może być na innej stronie - liczniki talii odświeżamy zawsze.
+  void applyProgress(CodeCard updated) {
+    _replace(updated);
+    ref.read(decksControllerProvider.notifier).refreshDeck(_deckId);
+  }
+
+  void _replace(CodeCard updated) {
+    if (state.findById(updated.id) == null) return;
+    state = state.copyWith(cards: [for (final card in state.cards) card.id == updated.id ? updated : card]);
+  }
+
+  /// Zmiana, po której karty przesuwają się między stronami - stronę pobieramy od nowa.
+  Future<ActionResult> _changeAndReload(Future<void> Function() change, {bool showTop = false}) async {
+    final session = _session;
+    try {
+      await change();
+    } catch (e) {
+      return ActionFailure(ApiErrorHandler.getErrorMessage(e));
+    }
+    if (session == _session) await _reload(showTop ? 1 : state.currentPage, scrollToTop: showTop);
+    return const ActionSuccess();
+  }
+
+  Future<void> _reload(int page, {bool scrollToTop = false}) async {
+    await Future.wait([
+      loadPage(page, scrollToTop: scrollToTop),
+      ref.read(decksControllerProvider.notifier).refreshDeck(_deckId),
+    ]);
   }
 }
 
 final deckCardsControllerProvider =
     NotifierProvider.autoDispose.family<DeckCardsController, DeckCardsState, int>(DeckCardsController.new);
+
+/// Karta otwarta w edytorze: z bieżącej strony listy, a gdy jej tam nie ma (wejście z linku) - z serwera.
+final editedCardProvider = FutureProvider.autoDispose.family<CodeCard, ({int deckId, int cardId})>((ref, key) {
+  ref.watch(codeCardsSessionProvider); // po odświeżeniu sesji ponawia nieudane pobranie
+  return ref.read(deckCardsControllerProvider(key.deckId)).findById(key.cardId) ??
+      ref.read(cardsRepositoryProvider).getCard(key.deckId, key.cardId);
+});

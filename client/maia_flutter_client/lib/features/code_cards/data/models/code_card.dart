@@ -38,6 +38,25 @@ class CodeCard extends Equatable {
 
   bool isDue(DateTime now) => dueAt != null && !dueAt!.isAfter(now);
 
+  /// Ta sama karta (i postęp nauki) z nową treścią.
+  CodeCard withContent(CardDraft draft) {
+    return CodeCard(
+      id: id,
+      deckId: deckId,
+      question: draft.question,
+      answer: draft.answer,
+      position: position,
+      dueAt: dueAt,
+      intervalDays: intervalDays,
+      easeFactor: easeFactor,
+      repetitions: repetitions,
+      lapses: lapses,
+      lastReviewedAt: lastReviewedAt,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+  }
+
   factory CodeCard.fromJson(Map<String, dynamic> json) {
     DateTime? optionalDate(String key) {
       final value = json[key] as String?;

@@ -10,6 +10,7 @@ import 'presentation/views/review_view.dart';
 /// - `/code`                          lista talii,
 /// - `/code/:deckId`                  karty talii,
 /// - `/code/:deckId/study`            tryb nauki (spaced repetition),
+/// - `/code/:deckId/study/cards/:cardId`  edytor otwarty z trybu nauki (sesja czeka pod spodem),
 /// - `/code/:deckId/cards/new`        edytor nowej karty,
 /// - `/code/:deckId/cards/:cardId`    edytor istniejącej karty.
 ///
@@ -20,6 +21,7 @@ abstract final class CodeCardsRoutes {
   static const listPath = '/code';
   static const deck = 'code-deck';
   static const study = 'code-study';
+  static const studyEditCard = 'code-study-card-edit';
   static const newCard = 'code-card-new';
   static const editCard = 'code-card-edit';
   static const deckIdParam = 'deckId';
@@ -43,6 +45,15 @@ abstract final class CodeCardsRoutes {
                     path: 'study',
                     name: study,
                     builder: (context, state) => ReviewView(deckId: _deckId(state)!),
+                    routes: [
+                      GoRoute(
+                        path: 'cards/:$cardIdParam',
+                        name: studyEditCard,
+                        redirect: (context, state) =>
+                            _cardId(state) == null ? '$listPath/${state.pathParameters[deckIdParam]}/study' : null,
+                        builder: (context, state) => CardEditorView(deckId: _deckId(state)!, cardId: _cardId(state)),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     path: 'cards/new',
@@ -77,6 +88,11 @@ abstract final class CodeCardsRoutes {
 
   static void openCard(BuildContext context, int deckId, int cardId) {
     context.goNamed(editCard, pathParameters: {deckIdParam: '$deckId', cardIdParam: '$cardId'});
+  }
+
+  /// Edycja w trakcie nauki: "wstecz" i zapis wracają do przerwanej sesji.
+  static void openCardFromStudy(BuildContext context, int deckId, int cardId) {
+    context.goNamed(studyEditCard, pathParameters: {deckIdParam: '$deckId', cardIdParam: '$cardId'});
   }
 
   /// Poziom wyżej: zdejmuje stronę ze stosu, a gdy stos jest pusty (strona z linku) - idzie do [fallback].

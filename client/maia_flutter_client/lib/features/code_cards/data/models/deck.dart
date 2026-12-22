@@ -19,6 +19,9 @@ class Deck extends Equatable {
 
   /// Karty jeszcze nigdy nie powtarzane.
   final int newCount;
+
+  /// Najbliższy przyszły termin powtórki (`null` = nic nie czeka).
+  final DateTime? nextDueAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -32,6 +35,7 @@ class Deck extends Equatable {
     required this.cardCount,
     required this.dueCount,
     required this.newCount,
+    this.nextDueAt,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -40,6 +44,7 @@ class Deck extends Equatable {
   int get toStudyCount => dueCount + newCount;
 
   factory Deck.fromJson(Map<String, dynamic> json) {
+    final nextDueAt = json['next_due_at'] as String?;
     return Deck(
       id: json['id'] as int,
       name: json['name'] as String,
@@ -51,24 +56,9 @@ class Deck extends Equatable {
       cardCount: json['card_count'] as int? ?? 0,
       dueCount: json['due_count'] as int? ?? 0,
       newCount: json['new_count'] as int? ?? 0,
+      nextDueAt: nextDueAt == null ? null : DateTime.parse(nextDueAt),
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
-    );
-  }
-
-  Deck copyWith({int? cardCount, int? dueCount, int? newCount}) {
-    return Deck(
-      id: id,
-      name: name,
-      description: description,
-      color: color,
-      codeLanguage: codeLanguage,
-      position: position,
-      cardCount: cardCount ?? this.cardCount,
-      dueCount: dueCount ?? this.dueCount,
-      newCount: newCount ?? this.newCount,
-      createdAt: createdAt,
-      updatedAt: updatedAt,
     );
   }
 
@@ -83,6 +73,7 @@ class Deck extends Equatable {
         cardCount,
         dueCount,
         newCount,
+        nextDueAt,
         createdAt,
         updatedAt,
       ];

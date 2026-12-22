@@ -17,8 +17,8 @@ CardAnswer = Annotated[str, StringConstraints(min_length=1, max_length=settings.
 class CardCreate(ApiModel):
     question: CardQuestion
     answer: CardAnswer
-    # Nowa karta domyslnie na koncu talii; True -> na poczatku
-    at_top: bool = False
+    # Nowa karta domyslnie na gorze listy; False -> na samym koncu
+    at_top: bool = True
 
 
 class CardUpdate(PartialUpdateModel):
@@ -46,3 +46,13 @@ class CardRead(ApiModel):
     @property
     def is_new(self) -> bool:
         return self.due_at is None
+
+
+class CardPage(ApiModel):
+    """Jedna strona kart talii (ten sam format co paginacja w sentences-microservice)."""
+
+    data: list[CardRead]
+    page: int
+    per_page: int
+    total: int
+    total_pages: int
