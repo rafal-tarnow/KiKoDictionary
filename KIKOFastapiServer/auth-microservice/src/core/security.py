@@ -1,3 +1,5 @@
+import hashlib
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -39,9 +41,21 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return encoded_jwt
 
 
+def token_fingerprint(token: str) -> str:
+    """Skrót tokena - pozwala rozpoznać token bez zapisywania go w jawnej postaci."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def create_refresh_token(data: dict) -> str:
+    """
+    Oczekiwane pola w data: sub (użytkownik), sid (sesja = id wiersza w refresh_tokens),
+    a przy odświeżaniu także prev (skrót tokena, który ten nowy zastępuje).
+    """
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    to_encode.update({"exp": expire, "type": "refresh"})
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    # jti: bez niego dwa tokeny wydane w tej samej sekundzie byłyby identyczne,
+    # a kolumna refresh_token jest unikalna (logowanie kończyło się błędem 500).
+    to_encode.update({"exp": expire, "iat": now, "jti": uuid.uuid4().hex, "type": "refresh"})
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt

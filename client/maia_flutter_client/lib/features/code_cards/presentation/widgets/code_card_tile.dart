@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/spaced_repetition/review_status.dart';
 import '../../../../core/widgets/blur_reveal.dart';
 import '../../data/models/code_card.dart';
-import '../../domain/review_intervals.dart';
-import 'deck_tile.dart';
 import 'markdown_content.dart';
 
 enum CodeCardAction { edit, moveToTop, moveToBottom, resetProgress, delete }
@@ -90,7 +89,7 @@ class _CodeCardTileState extends State<CodeCardTile> {
                       child: MarkdownContent(data: card.answer, fontSize: 14),
                     ),
                     const SizedBox(height: 10),
-                    _ReviewStatus(card: card),
+                    ReviewStatusChips(dueAt: card.dueAt, lapses: card.lapses),
                   ],
                 ),
               ),
@@ -142,36 +141,6 @@ class _CodeCardTileState extends State<CodeCardTile> {
           Text(label, style: color == null ? null : TextStyle(color: color)),
         ],
       ),
-    );
-  }
-}
-
-/// "New" / "Due" / "in 6d" + ile razy karta została zapomniana.
-class _ReviewStatus extends StatelessWidget {
-  final CodeCard card;
-
-  const _ReviewStatus({required this.card});
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final Color color;
-    if (card.isNew) {
-      color = Colors.blue.shade700;
-    } else if (card.isDue(now)) {
-      color = Colors.orange.shade800;
-    } else {
-      color = Colors.grey.shade600;
-    }
-
-    return Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      children: [
-        StatChip(label: describeDue(card.dueAt, now: now), color: color),
-        if (card.lapses > 0)
-          StatChip(label: "forgotten ${card.lapses}×", color: Colors.red.shade400),
-      ],
     );
   }
 }

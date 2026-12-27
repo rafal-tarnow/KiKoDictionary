@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../code_cards_routes.dart';
 import '../code_cards_ui.dart';
@@ -42,7 +43,7 @@ class DeckListView extends ConsumerWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.decks.isEmpty) {
-      return const CodeCardsEmptyState(
+      return const EmptyState(
         icon: Icons.library_books_outlined,
         title: "You don't have any decks yet.",
         message: "Create a deck for a topic you are learning - e.g. \"Python basics\" or \"SQL joins\".",

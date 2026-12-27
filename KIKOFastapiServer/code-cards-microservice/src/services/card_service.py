@@ -1,11 +1,11 @@
 import math
 
+from maia_srs import reset_progress
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings
 from src.core.exceptions import CardNotFoundError, InvalidReorderError, LimitExceededError
 from src.db.models import Card
-from src.db.models.card import DEFAULT_EASE_FACTOR
 from src.repositories import CardRepository
 from src.schemas import CardCreate, CardPage, CardRead, CardUpdate, ReorderRequest
 from src.services.deck_service import DeckService
@@ -106,12 +106,7 @@ class CardService:
     async def reset_progress(self, user_id: str, deck_id: int, card_id: int) -> CardRead:
         """Karta znow jest "nowa" - algorytm powtorek zaczyna od zera."""
         card = await self.get_owned_card(user_id, deck_id, card_id)
-        card.due_at = None
-        card.interval_days = 0.0
-        card.ease_factor = DEFAULT_EASE_FACTOR
-        card.repetitions = 0
-        card.lapses = 0
-        card.last_reviewed_at = None
+        reset_progress(card)
         await self._session.commit()
         return CardRead.model_validate(card)
 

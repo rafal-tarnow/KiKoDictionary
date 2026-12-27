@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from typing import Optional
-from schemas.sentence import Sentence, SentenceCreate, SentenceUpdate, SentenceReorder, PaginatedSentences
+from schemas.sentence import MySentence, SentenceCreate, SentenceUpdate, SentenceReorder, PaginatedMySentences, PaginatedSentences
 
 # ================= ZMIANA: Importujemy wszystkie funkcje CRUD, w tym nowe =================
 from crud.sentence import (
@@ -59,7 +59,7 @@ def read_community_sentences_endpoint(
 
 # ================= [NOWE - PRODUKCJA 9]: Akcja kopiowania =================
 # Używamy POST, a status odpowiedzi to 201 Created (standard REST API)
-@router.post("/{sentence_id}/clone", response_model=Sentence, status_code=status.HTTP_201_CREATED)
+@router.post("/{sentence_id}/clone", response_model=MySentence, status_code=status.HTTP_201_CREATED)
 def clone_sentence_endpoint(
     sentence_id: int,
     db: Session = Depends(get_db),
@@ -72,7 +72,7 @@ def clone_sentence_endpoint(
 
 # ================= 2. PRZESTRZEŃ PRYWATNA =================
 
-@router.get("/me", response_model=PaginatedSentences) # <--- ZMIANA
+@router.get("/me", response_model=PaginatedMySentences) # <--- ZMIANA
 def read_my_sentences_endpoint(
     page: int = Query(1, ge=1),
     per_page: int = Query(10, ge=1, le=100),
@@ -92,7 +92,7 @@ def read_my_sentences_endpoint(
     }
 
 # CZYSTA KOLEKCJA (DODAWANIE)
-@router.post("/", response_model=Sentence)
+@router.post("/", response_model=MySentence)
 def create_sentence_endpoint(
     sentence: SentenceCreate, 
     db: Session = Depends(get_db),
@@ -101,7 +101,7 @@ def create_sentence_endpoint(
     return create_sentence(db, sentence, current_user) # [ZMIANA]: Przekazujemy user_id
 
 # ZABEZPIECZONY KONKRETNY ZASÓB (CZYTANIE/EDYCJA/USUWANIE)
-@router.get("/{sentence_id}", response_model=Sentence)
+@router.get("/{sentence_id}", response_model=MySentence)
 def read_sentence_endpoint(
     sentence_id: int, 
     db: Session = Depends(get_db),
@@ -109,7 +109,7 @@ def read_sentence_endpoint(
 ):
     return get_sentence(db, sentence_id, current_user) # [ZMIANA]
 
-@router.put("/{sentence_id}", response_model=Sentence)
+@router.put("/{sentence_id}", response_model=MySentence)
 def update_sentence_endpoint(
     sentence_id: int, 
     sentence_update: SentenceUpdate, 
@@ -128,7 +128,7 @@ def delete_sentence_endpoint(
 
 
 # ================= Kolejnosc na liscie "My Sentences" =================
-@router.post("/{sentence_id}/reorder", response_model=Sentence)
+@router.post("/{sentence_id}/reorder", response_model=MySentence)
 def reorder_sentence_endpoint(
     sentence_id: int,
     reorder: SentenceReorder,
@@ -139,7 +139,7 @@ def reorder_sentence_endpoint(
     return reorder_sentence(db, sentence_id, reorder, current_user)
 
 
-@router.post("/{sentence_id}/move-to-top", response_model=Sentence)
+@router.post("/{sentence_id}/move-to-top", response_model=MySentence)
 def move_sentence_to_top_endpoint(
     sentence_id: int,
     db: Session = Depends(get_db),
@@ -149,7 +149,7 @@ def move_sentence_to_top_endpoint(
     return move_sentence_to_top(db, sentence_id, current_user)
 
 
-@router.post("/{sentence_id}/move-to-bottom", response_model=Sentence)
+@router.post("/{sentence_id}/move-to-bottom", response_model=MySentence)
 def move_sentence_to_bottom_endpoint(
     sentence_id: int,
     db: Session = Depends(get_db),

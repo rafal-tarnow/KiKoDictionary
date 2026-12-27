@@ -15,10 +15,13 @@ RUN pip install --no-cache-dir poetry
 RUN poetry config virtualenvs.create false
 
 # Najpierw tylko pliki zaleznosci (cache warstw Dockera)
-COPY pyproject.toml poetry.lock* ./
+# (sciezki od katalogu KIKOFastapiServer - patrz "context: ." w docker-compose.yml)
+COPY code-cards-microservice/pyproject.toml code-cards-microservice/poetry.lock* ./
 RUN poetry install --only main --no-root
 
-COPY . .
+COPY code-cards-microservice/ .
+# Wspolny algorytm powtorek (spaced repetition)
+COPY shared/maia_srs ./maia_srs
 
 EXPOSE 8006
 

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/spaced_repetition/review_status.dart';
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/pagination_bar.dart';
 import '../../code_cards_routes.dart';
 import '../../data/models/code_card.dart';
 import '../../data/models/deck.dart';
 import '../../domain/action_result.dart';
-import '../../domain/review_intervals.dart';
 import '../code_cards_ui.dart';
 import '../controllers/deck_cards_controller.dart';
 import '../controllers/decks_controller.dart';
@@ -191,7 +192,7 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
     return AppScaffold(
       title: "Deck",
       leading: BackButton(onPressed: () => context.goNamed(CodeCardsRoutes.list)),
-      body: CodeCardsEmptyState(
+      body: EmptyState(
         icon: Icons.layers_clear_outlined,
         title: "Deck not found.",
         message: "It may have been deleted or the link is no longer valid.",
@@ -215,7 +216,7 @@ class _DeckDetailsViewState extends ConsumerState<DeckDetailsView> {
         children: [
           ?header,
           Expanded(
-            child: CodeCardsEmptyState(
+            child: EmptyState(
               icon: Icons.post_add,
               title: "This deck has no cards yet.",
               message: "Add a question and an answer - code blocks with syntax highlighting are supported.",
@@ -272,62 +273,15 @@ class _DeckHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = deck.displayColor;
-    final now = DateTime.now();
     final toStudy = deck.toStudyCount;
-    final nextDue = deck.nextDueAt;
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (deck.description != null) ...[
-            Text(deck.description!, style: TextStyle(color: Colors.grey.shade800, height: 1.4)),
-            const SizedBox(height: 10),
-          ],
-          DeckStatsRow(deck: deck),
-          if (deck.cardCount > 0) ...[
-            const SizedBox(height: 12),
-            if (toStudy > 0)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => CodeCardsRoutes.openStudy(context, deck.id),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: color,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text("STUDY NOW · $toStudy ${toStudy == 1 ? 'card' : 'cards'}"),
-                ),
-              )
-            else
-              Row(
-                children: [
-                  Icon(Icons.check_circle, color: Colors.green.shade600, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      nextDue == null
-                          ? "All caught up!"
-                          : "All caught up! Next review ${describeDue(nextDue, now: now)}.",
-                      style: TextStyle(color: Colors.grey.shade800, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ],
-      ),
+    return StudyPanel(
+      color: deck.displayColor,
+      description: deck.description,
+      stats: DeckStatsRow(deck: deck),
+      hasItems: deck.cardCount > 0,
+      toStudyLabel: toStudy == 0 ? null : "$toStudy ${toStudy == 1 ? 'card' : 'cards'}",
+      nextDueAt: deck.nextDueAt,
+      onStudy: () => CodeCardsRoutes.openStudy(context, deck.id),
     );
   }
 }

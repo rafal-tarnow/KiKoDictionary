@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maia_flutter_client/features/code_cards/data/models/code_card.dart';
-import 'package:maia_flutter_client/features/code_cards/data/models/review.dart';
+import 'package:maia_flutter_client/core/spaced_repetition/review_models.dart';
 import 'package:maia_flutter_client/features/code_cards/domain/markdown_editing.dart';
-import 'package:maia_flutter_client/features/code_cards/domain/review_intervals.dart';
+import 'package:maia_flutter_client/core/spaced_repetition/review_intervals.dart';
 
 TextEditingValue value(String text, int start, [int? end]) =>
     TextEditingValue(text: text, selection: TextSelection(baseOffset: start, extentOffset: end ?? start));

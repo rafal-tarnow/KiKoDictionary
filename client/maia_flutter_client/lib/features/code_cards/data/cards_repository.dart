@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'code_cards_dio_provider.dart';
 import 'models/cards_page.dart';
 import 'models/code_card.dart';
+import '../../../core/spaced_repetition/review_models.dart';
 import 'models/review.dart';
 
 final cardsRepositoryProvider = Provider<CardsRepository>((ref) {

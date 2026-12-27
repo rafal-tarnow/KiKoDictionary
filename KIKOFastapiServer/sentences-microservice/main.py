@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from src.core.exceptions import validation_exception_handler, TierLimitExceededException, tier_limit_exception_handler
 
-from routers import sentence
+from routers import review, sentence
 from database import engine
 from models.sentence import Base
 
@@ -146,6 +146,7 @@ async def get_users(
 
 
 # Rejestracja routerów
+app.include_router(review.router)  # przed sentence: "/review" nie moze trafic do "/{sentence_id}"
 app.include_router(sentence.router)
 app.include_router(health_router, prefix="/health", tags=["Health & Operations"])
 

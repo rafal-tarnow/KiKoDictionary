@@ -1,6 +1,8 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float, Index
 from database import Base
+from db_types import UTCDateTime
 from datetime import datetime, timezone
+from maia_srs import DEFAULT_EASE
 from src.core.config import settings
 
 class Sentence(Base):
@@ -28,6 +30,16 @@ class Sentence(Base):
     # bez przenumerowania pozostałych (patrz crud/sentence_ordering.py).
     position = Column(Float, nullable=False, server_default="0")
 
+    # ================= Spaced repetition (SM-2, algorytm: ../shared/maia_srs) =================
+    # due_at = NULL -> zdanie nowe (jeszcze nie powtarzane); reszta to stan algorytmu.
+    # `default` obok `server_default`, żeby obiekt miał wartości jeszcze przed odczytem z bazy.
+    due_at = Column(UTCDateTime, nullable=True)
+    interval_days = Column(Float, nullable=False, default=0.0, server_default="0")
+    ease_factor = Column(Float, nullable=False, default=DEFAULT_EASE, server_default="2.5")
+    repetitions = Column(Integer, nullable=False, default=0, server_default="0")
+    lapses = Column(Integer, nullable=False, default=0, server_default="0")  # ile razy zapomniane
+    last_reviewed_at = Column(UTCDateTime, nullable=True)
+
     # ================= [NOWE - PRODUKCJA]: Indeks Złożony =================
     # Baza danych stworzy specjalne drzewo zoptymalizowane dokładnie pod zapytanie:
     # "daj mi zdania z angielskiego na polski, posortowane od najnowszego"
@@ -35,5 +47,7 @@ class Sentence(Base):
         Index('ix_sentences_lang_date', 'source_language', 'target_language', 'created_at'),
         # Najczęstsze zapytanie "My Sentences": zdania usera X posortowane po pozycji
         Index('ix_sentences_user_position', 'user_id', 'position'),
+        # Sesja nauki: "zdania usera X do powtórki teraz"
+        Index('ix_sentences_user_due', 'user_id', 'due_at'),
     )
     # =======================================================================

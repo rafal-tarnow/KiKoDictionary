@@ -58,3 +58,19 @@ krok 3. alembic revision --autogenerate -m "Add dual
 language support"
 krok 4. przejrzec plik migracji czy wszystko dobrze cat ./migrations/versions/872780760451_add_user_profile_table_with_user_native_.py
 krok 5. zastosowac migracje:  run alembic upgrade head
+
+## Powtórki (spaced repetition)
+Algorytm (SM-2) jest wspólny z Code Cards: `../shared/maia_srs` (opis: `../shared/README.md`).
+Tutaj są tylko: wybór zdań do sesji i zapis postępu (`crud/sentence_review.py`, `routers/review.py`).
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| GET | `/api/sentences/review?limit=20` | zdania do nauki: najpierw zaległe, potem nowe (od góry listy) |
+| GET | `/api/sentences/review/stats` | `total`, `due_count`, `new_count`, `next_due_at` |
+| POST | `/api/sentences/{id}/review` | `{"rating": "good"}` (again / hard / good / easy) |
+| POST | `/api/sentences/{id}/reset-progress` | zdanie znowu „nowe” |
+
+- Zdania bez oryginału albo bez tłumaczenia nie trafiają do nauki.
+- Edycja treści nie zmienia postępu. `/community` nie pokazuje cudzego postępu, a sklonowane zdanie zaczyna jako nowe.
+- Uruchomienie poza Dockerem wymaga `PYTHONPATH=../shared`.
+- Testy: `pip install -r requirements.txt -r requirements-dev.txt`, potem `pytest`.

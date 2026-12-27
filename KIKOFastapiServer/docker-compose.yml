@@ -27,7 +27,9 @@ services:
     restart: always
 
   sentences:
-    build: ./sentences-microservice
+    build:
+      context: .  # caly katalog, bo obraz potrzebuje tez shared/ (patrz .dockerignore)
+      dockerfile: sentences-microservice/Dockerfile
     container_name: maia-sentences
     volumes:
       - ./databases:/app/db
@@ -68,7 +70,9 @@ services:
     restart: always
 
   code_cards:
-    build: ./code-cards-microservice
+    build:
+      context: .  # caly katalog, bo obraz potrzebuje tez shared/ (patrz .dockerignore)
+      dockerfile: code-cards-microservice/Dockerfile
     container_name: maia-code-cards
     volumes:
       - ./databases:/app/db

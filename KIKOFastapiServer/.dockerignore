@@ -1,0 +1,16 @@
+# Dotyczy tylko serwisow budowanych z kontekstu calego katalogu (code_cards, sentences) -
+# potrzebuja wspolnego kodu z shared/. Domyslnie nic nie trafia do kontekstu:
+# bazy (databases/), kopie i sekrety (.env) maja zostac poza obrazami.
+*
+!shared
+!code-cards-microservice
+!sentences-microservice
+
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+**/*.db
+**/.env
+**/.env.example
+**/tests

@@ -25,6 +25,7 @@ final routeAccessRules = RouteAccessRules(
   guestOnlyPaths: AuthRoutes.guestOnlyPaths,
   loginRequiredPaths: [
     SettingsRoutes.settingsPath,
+    '${SentencesRoutes.mySentencesPath}/', // tryb nauki; sama lista ma widok dla gościa
     '${ProjectsRoutes.listPath}/', // szczegóły projektu; sama lista ma widok dla gościa
     '${CodeCardsRoutes.listPath}/', // talia, nauka, edytor; sama lista ma widok dla gościa
   ],

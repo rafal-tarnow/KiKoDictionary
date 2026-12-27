@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/spaced_repetition/review_status.dart';
 import '../../data/models/deck.dart';
 import '../code_cards_ui.dart';
 
@@ -126,34 +127,10 @@ class DeckStatsRow extends StatelessWidget {
     if (deck.cardCount == 0) {
       return Text("No cards yet", style: TextStyle(fontSize: 12, color: Colors.grey.shade500));
     }
-    return Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      children: [
-        StatChip(label: "${deck.cardCount} ${deck.cardCount == 1 ? 'card' : 'cards'}", color: Colors.grey.shade700),
-        if (deck.dueCount > 0) StatChip(label: "${deck.dueCount} due", color: Colors.orange.shade800),
-        if (deck.newCount > 0) StatChip(label: "${deck.newCount} new", color: Colors.blue.shade700),
-        if (deck.toStudyCount == 0) StatChip(label: "all caught up", color: Colors.green.shade700),
-      ],
-    );
-  }
-}
-
-class StatChip extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const StatChip({super.key, required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+    return ReviewStatsRow(
+      totalLabel: "${deck.cardCount} ${deck.cardCount == 1 ? 'card' : 'cards'}",
+      dueCount: deck.dueCount,
+      newCount: deck.newCount,
     );
   }
 }

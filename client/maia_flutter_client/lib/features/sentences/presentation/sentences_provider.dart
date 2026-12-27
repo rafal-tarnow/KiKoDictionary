@@ -130,6 +130,17 @@ class SentencesNotifier extends StateNotifier<SentencesState> {
     state = state.copyWith(sentences: newSentences);
   }
 
+  /// Zdanie znowu jest "nowe" w nauce (spaced repetition).
+  Future<bool> resetProgress(int sentenceId) async {
+    try {
+      updateSentenceLocally(await _repository.resetProgress(sentenceId));
+      return true;
+    } catch (e) {
+      state = state.copyWith(errorMessage: ApiErrorHandler.getErrorMessage(e));
+      return false;
+    }
+  }
+
   void clearData(){
     state = const SentencesState();
   }

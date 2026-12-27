@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maia_flutter_client/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentence_model.dart';
+import 'package:maia_flutter_client/features/sentences/data/sentence_review_models.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentences_repository.dart';
 import 'package:maia_flutter_client/features/sentences/presentation/sentences_provider.dart';
 import 'package:maia_flutter_client/features/sentences/presentation/widgets/sentence_tile.dart';
@@ -44,6 +45,10 @@ class _FakeSentencesRepository extends SentencesRepository {
     loadedPages.add(page);
     return SentencesResponse(List.of(items), totalPages);
   }
+
+  @override
+  Future<SentenceReviewStats> getReviewStats() async =>
+      SentenceReviewStats(total: items.length, dueCount: 0, newCount: items.length);
 
   @override
   Future<Sentence> reorderSentence(int id, {int? previousId, int? nextId}) async {

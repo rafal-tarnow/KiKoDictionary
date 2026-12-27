@@ -16,16 +16,19 @@ class AuthInterceptor extends QueuedInterceptor {
   final TokenStorage _storage;
   final Ref _ref;
 
-  // Czysta instancja Dio dedykowana TYLKO do odświeżania tokenów.
-  // Nie ma podpiętych interceptorów, więc omija nieskończone pętle.
+  // Czyste instancje Dio: do odświeżania tokenów i do ponawiania zapytań.
+  // Nie mają podpiętych interceptorów, więc omijają nieskończone pętle.
   final Dio _refreshDio;
+  final Dio _retryDio;
 
-  AuthInterceptor(this._storage, this._ref)
-      : _refreshDio = Dio(BaseOptions(
-          baseUrl: ApiConfig.authBaseUrl,
-          connectTimeout: ApiConfig.connectTimeout,
-          receiveTimeout: ApiConfig.receiveTimeout,
-        ));
+  AuthInterceptor(this._storage, this._ref, {Dio? refreshDio, Dio? retryDio})
+      : _refreshDio = refreshDio ??
+            Dio(BaseOptions(
+              baseUrl: ApiConfig.authBaseUrl,
+              connectTimeout: ApiConfig.connectTimeout,
+              receiveTimeout: ApiConfig.receiveTimeout,
+            )),
+        _retryDio = retryDio ?? Dio();
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
@@ -42,64 +45,70 @@ class AuthInterceptor extends QueuedInterceptor {
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
-    // Sprawdzamy czy błąd to 401 Unauthorized (Wygasły token)
-    if (err.response?.statusCode == 401) {
-      
-      // ZABEZPIECZENIE: Jeśli to zapytanie było już ponawiane i znowu dostało 401,
-      // oznacza to krytyczny błąd autoryzacji. Wylogowujemy natychmiast.
-      if (err.requestOptions.extra['isRetry'] == true) {
-        _forceLogout();
-        return handler.next(err);
-      }
-
-      final token = await _storage.getToken();
-
-      // Próbujemy uratować sesję za pomocą Refresh Tokena
-      if (token != null && token.refreshToken.isNotEmpty) {
-        try {
-          // --- ETAP 1: ŻĄDANIE O NOWY TOKEN ---
-          final refreshResponse = await _refreshDio.post(
-            '/api/v1/auth/refresh',
-            data: {'refresh_token': token.refreshToken},
-          );
-
-          // --- ETAP 2: PARSOWANIE I ZAPIS ---
-          final newToken = AuthToken.fromJson(refreshResponse.data);
-          await _storage.saveToken(newToken);
-
-          // --- ETAP 3: AKTUALIZACJA ORYGINALNEGO ZAPYTANIA ---
-          // Podmieniamy stary, wygasły token na nowy w nagłówku
-          err.requestOptions.headers['Authorization'] = 'Bearer ${newToken.accessToken}';
-          // Oznaczamy zapytanie jako "ponawiane", żeby nie wpaść w pętlę
-          err.requestOptions.extra['isRetry'] = true;
-
-          // --- ETAP 4: PONOWIENIE ORYGINALNEGO ZAPYTANIA ---
-          // Tworzymy na szybko czyste Dio, aby powtórzyć zablokowane zapytanie.
-          // Używamy wszystkich starych opcji (adres, body, parametry), ale z nowym tokenem.
-          final retryDio = Dio();
-          final retryResponse = await retryDio.fetch(err.requestOptions);
-
-          // SUKCES! Zwracamy odpowiedź wyżej. UI aplikacji nawet nie dowie się,
-          // że po drodze wystąpił jakikolwiek błąd 401.
-          return handler.resolve(retryResponse);
-
-        } catch (refreshError) {
-          // Jeśli odświeżanie tokena się nie powiodło (np. Refresh Token wygasł po 7 dniach):
-          _forceLogout();
-          return handler.next(err);
-        }
-      } else {
-        // Brak Refresh Tokena w pamięci - twarde wylogowanie
-        _forceLogout();
-        return handler.next(err);
-      }
+    // Interesuje nas tylko 401 (wygasły token). Wyjątek: 401 z samego serwisu logowania
+    // oznacza złe hasło, a nie wygasłą sesję.
+    final options = err.requestOptions;
+    if (err.response?.statusCode != 401 || options.path.startsWith('/api/v1/auth/')) {
+      return handler.next(err);
     }
 
-    // Jeśli to inny błąd niż 401 (np. 500, 404, brak internetu), puszczamy go dalej do UI
-    return handler.next(err);
+    final AuthToken? token;
+    try {
+      token = await _validToken(rejectedHeader: options.headers['Authorization']);
+    } catch (refreshError) {
+      // Odświeżenie się nie udało, ale serwer nie odrzucił sesji (brak internetu, timeout, 5xx).
+      // Tokeny zostają - następne zapytanie spróbuje ponownie.
+      return handler.next(refreshError is DioException ? refreshError : err);
+    }
+
+    if (token == null) {
+      _forceLogout();
+      return handler.next(err);
+    }
+
+    // Ponawiamy oryginalne zapytanie (adres, body, parametry) z nowym tokenem.
+    // Jego ewentualny błąd to zwykły błąd dla UI, a nie powód do wylogowania.
+    options.headers['Authorization'] = 'Bearer ${token.accessToken}';
+    try {
+      return handler.resolve(await _retryDio.fetch(options));
+    } on DioException catch (retryError) {
+      return handler.next(retryError);
+    }
   }
 
-  // Prywatna metoda pomocnicza do wylogowywania
+  /// Token, którym można ponowić zapytanie, albo null, gdy trzeba zalogować się od nowa.
+  /// Rzuca wyjątek, gdy nie udało się tego ustalić (np. brak internetu).
+  Future<AuthToken?> _validToken({required Object? rejectedHeader}) async {
+    final token = await _storage.getToken();
+    if (token == null || token.refreshToken.isEmpty) return null;
+
+    // Token odświeżyło już wcześniejsze zapytanie z kolejki albo inna karta przeglądarki
+    if (rejectedHeader != 'Bearer ${token.accessToken}') return token;
+
+    try {
+      final response = await _refreshDio.post(
+        '/api/v1/auth/refresh',
+        data: {'refresh_token': token.refreshToken},
+      );
+      final newToken = AuthToken.fromJson(response.data);
+      await _storage.saveToken(newToken);
+      return newToken;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      // Tylko 401 i 403 oznaczają, że serwer naprawdę zakończył sesję
+      if (status != 401 && status != 403) rethrow;
+
+      // Inna karta mogła w tym czasie zapisać nowszy token
+      final current = await _storage.getToken();
+      if (current != null && current.refreshToken != token.refreshToken) return current;
+
+      // Czyścimy od razu, żeby kolejne zapytania z kolejki nie wysyłały odrzuconego tokena
+      await _storage.clearToken();
+      return null;
+    }
+  }
+
+  // Bez await: czekanie na sieć w tym miejscu zablokowałoby kolejkę interceptora
   void _forceLogout() {
     _ref.read(authControllerProvider.notifier).logout();
   }

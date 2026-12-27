@@ -1,8 +1,8 @@
+from maia_srs import Rating
 from pydantic import Field
 
 from src.schemas.card import CardRead
 from src.schemas.common import ApiModel
-from src.domain.srs import Rating
 
 
 class ReviewRequest(ApiModel):

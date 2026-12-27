@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/network/api_error_handler.dart';
 import '../../code_cards_routes.dart';
 import '../../data/models/code_card.dart';
@@ -51,7 +52,7 @@ class CardEditorView extends ConsumerWidget {
       ),
       body: state.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : CodeCardsEmptyState(
+          : EmptyState(
               icon: Icons.search_off,
               title: isMissing ? "Card not found." : "Could not load the card.",
               message: isMissing
@@ -297,7 +298,7 @@ class _CardEditorState extends ConsumerState<_CardEditor> with SingleTickerProvi
       return ListenableBuilder(
         listenable: controller,
         builder: (context, _) => controller.text.trim().isEmpty
-            ? const CodeCardsEmptyState(
+            ? const EmptyState(
                 icon: Icons.visibility_off_outlined,
                 title: "Nothing to preview yet.",
                 message: "Switch back to editing and write something.",

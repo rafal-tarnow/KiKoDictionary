@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/auth_repository.dart';
 import '../../data/token_storage.dart';
@@ -54,14 +56,9 @@ class AuthController extends StateNotifier<AuthState> {
 
 
   Future<void> logout() async {
+    // Najpierw lokalnie, a serwer w tle: przy wolnej sieci czyszczenie dopiero po odpowiedzi
+    // serwera mogłoby skasować tokeny z nowego logowania.
     final token = await _storage.getToken();
-    if (token != null) {
-      try {
-        await _repository.logout(token.refreshToken);
-      } catch (_) {
-        // Ignorujemy błędy sieciowe przy wylogowaniu
-      }
-    }
     await _storage.clearToken();
 
     // ZMIANA: Czyścimy pamięć globalną (User + Sentences) z danych starego użytkownika!
@@ -70,6 +67,16 @@ class AuthController extends StateNotifier<AuthState> {
     // Daily Tasks (todosProvider) i Projects same czyszczą dane, gdy zmienia się isAuthenticated
 
     state = const AuthState(isAuthenticated: false, isAppLoading: false);
+
+    if (token != null) unawaited(_endServerSession(token.refreshToken));
+  }
+
+  Future<void> _endServerSession(String refreshToken) async {
+    try {
+      await _repository.logout(refreshToken);
+    } catch (_) {
+      // Ignorujemy błędy sieciowe przy wylogowaniu
+    }
   }
 }
 

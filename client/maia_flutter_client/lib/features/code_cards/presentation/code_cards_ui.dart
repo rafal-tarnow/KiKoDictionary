@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../data/models/deck.dart';
-import '../data/models/review.dart';
 import '../domain/action_result.dart';
 
 /// Wspólne elementy prezentacji modułu Code Cards (kolory, komunikaty).
@@ -24,15 +23,6 @@ abstract final class CodeCardsUi {
   static Color parseHex(String hex) {
     final value = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
     return value == null ? Colors.deepPurple : Color(0xFF000000 | value);
-  }
-
-  static Color ratingColor(ReviewRating rating) {
-    return switch (rating) {
-      ReviewRating.again => Colors.red.shade600,
-      ReviewRating.hard => Colors.orange.shade800,
-      ReviewRating.good => Colors.green.shade700,
-      ReviewRating.easy => Colors.blue.shade700,
-    };
   }
 
   /// Pokazuje komunikat tylko przy błędzie (sukces jest widoczny od razu na liście).

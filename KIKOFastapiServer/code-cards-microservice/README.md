@@ -18,12 +18,12 @@ src/
 ├── main.py                 # create_app(): middleware, routery, handlery błędów
 ├── core/                   # konfiguracja, JWT, wyjątki domenowe -> HTTP
 ├── db/                     # Base, sesja (async), typy (UTC), modele ORM (Deck, Card)
-├── domain/srs.py           # algorytm powtórek (czysty Python, bez bazy i HTTP)
 ├── repositories/           # dostęp do danych (SQL) – bez logiki biznesowej
 ├── services/               # logika biznesowa: talie, karty, sesja nauki, sortowanie
 ├── schemas/                # kontrakty API (Pydantic) – request / response
 └── api/                    # routery FastAPI (cienkie), zależności (DI), health
 migrations/                 # Alembic (schemat bazy)
+../shared/maia_srs/         # algorytm powtórek, wspólny z sentences-microservice
 tests/                      # pytest + httpx, baza SQLite w pamięci
 ```
 
@@ -36,7 +36,7 @@ przenumerowanie przy zbyt małej przerwie) — patrz `src/services/ordering.py`.
 Karty są wyświetlane od największej pozycji, więc nowa karta trafia na górę listy.
 W tej samej kolejności (od góry) sesja nauki podaje nowe karty.
 
-### Powtórki (spaced repetition, `src/domain/srs.py`)
+### Powtórki (spaced repetition, `../shared/maia_srs`)
 
 Po odsłonięciu odpowiedzi użytkownik ocenia kartę:
 
@@ -83,6 +83,7 @@ Copy-Item .env.example .env        # uzupełnij SECRET_KEY taki sam jak w auth
 py -m venv .venv
 poetry env use .\.venv\Scripts\python.exe   # WAŻNE: inaczej poetry może instalować do globalnego Pythona
 poetry install
+$env:PYTHONPATH = "../shared"     # wspólny algorytm powtórek (maia_srs)
 poetry run alembic upgrade head
 poetry run uvicorn src.main:app --host 127.0.0.1 --port 8006 --reload
 ```

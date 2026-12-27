@@ -16,7 +16,8 @@ from src.db.models.user import Base
 TEST_DATABASE_URL = "sqlite+aiosqlite:///test.db"
 test_engine = create_async_engine(TEST_DATABASE_URL, echo=True)
 TestingSessionLocal = sessionmaker(
-    autocommit=False, autoflush=False, bind=test_engine, class_=AsyncSession
+    autocommit=False, autoflush=False, bind=test_engine, class_=AsyncSession,
+    expire_on_commit=False,  # tak samo jak w src/db/session.py
 )
 
 # Override the get_db dependency to use the test database

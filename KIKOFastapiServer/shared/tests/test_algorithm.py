@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from src.domain.srs import MIN_EASE, Rating, SrsState, preview_intervals, schedule
+from maia_srs.algorithm import MIN_EASE, Rating, SrsState, preview_intervals, schedule
 
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 DAY = 86_400

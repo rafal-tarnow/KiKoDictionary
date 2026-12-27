@@ -1,5 +1,6 @@
 import httpx
 import secrets
+import uuid
 from jose import JWTError, jwt
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Response, BackgroundTasks
@@ -13,8 +14,9 @@ from src.db.session import get_db
 from src.db.repository.user_repository import UserRepository
 from src.db.repository.refresh_token_repository import RefreshTokenRepository
 from src.db.repository.password_reset_repository import PasswordResetRepository
+from src.db.models.refresh_token import RefreshToken
 
-from src.core.security import verify_password, create_access_token, create_refresh_token
+from src.core.security import verify_password, create_access_token, create_refresh_token, token_fingerprint
 
 from src.api.v1.schemas import user as user_schema
 from src.api.v1.schemas.user import UserRegister, UserCreate 
@@ -27,6 +29,26 @@ from src.services.email.service import email_service
 
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+
+# Jak długo po odświeżeniu serwer przyjmuje jeszcze poprzedni token. Klient może go wysłać
+# uczciwie: dwie karty przeglądarki naraz albo odpowiedź z nowym tokenem zgubiona przez sieć.
+REFRESH_REUSE_GRACE_SECONDS = 60
+
+
+async def _find_session(repo: RefreshTokenRepository, token: str, payload: dict) -> RefreshToken | None:
+    """Sesja, do której należy token - także wtedy, gdy token został już wymieniony na nowszy."""
+    if session_id := payload.get("sid"):
+        return await repo.get_by_id(session_id)
+    # Token wydany, zanim tokeny dostały pole sid
+    return await repo.get_by_token(token)
+
+
+def _is_just_replaced(old_token: str, current_token: str) -> bool:
+    """Czy current_token zastąpił bezpośrednio old_token, i to przed chwilą."""
+    # Token z naszej bazy, więc jego podpis jest już sprawdzony
+    current = jwt.get_unverified_claims(current_token)
+    age = datetime.now(timezone.utc).timestamp() - current.get("iat", 0)
+    return current.get("prev") == token_fingerprint(old_token) and age <= REFRESH_REUSE_GRACE_SECONDS
 
 
 @router.post("/register", response_model=user_schema.UserPublic, status_code=status.HTTP_201_CREATED)
@@ -91,12 +113,15 @@ async def login_for_access_token(
             "tier": user.account_subscription.value.lower() 
         }
     )
-    refresh_token = create_refresh_token(data={"sub": str(user.id)})
+    # Jedno logowanie = jedna sesja. Każde urządzenie ma własną, niezależną od pozostałych.
+    session_id = str(uuid.uuid4())
+    refresh_token = create_refresh_token(data={"sub": str(user.id), "sid": session_id})
 
     # save RefreshToken
     refresh_token_repo = RefreshTokenRepository(db)
     expires_at = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     await refresh_token_repo.create(
+        session_id=session_id,
         user_id=user.id,
         token=refresh_token,
         expires_at=expires_at
@@ -112,9 +137,20 @@ async def logout(
 
     refresh_token_repo = RefreshTokenRepository(db)
 
+    # Podpis sprawdzamy, ale wygasły token też może zakończyć swoją sesję
+    try:
+        payload = jwt.decode(
+            token_request.refresh_token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"verify_exp": False},
+        )
+    except JWTError:
+        payload = {}
+
     # find token in database
-    db_token = await refresh_token_repo.get_by_token(token=token_request.refresh_token)
-    
+    db_token = await _find_session(refresh_token_repo, token_request.refresh_token, payload)
+
     # if token exist, delete it
     if db_token:
         await refresh_token_repo.delete(token_id=db_token.id)
@@ -137,30 +173,22 @@ async def refresh_access_token(
         )
         if payload.get("type") != "refresh":
              raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
-        
-        user_id_from_token = payload.get("sub")
     except JWTError as exc:
         # Jeśli token jest całkowicie fałszywy lub sfałszowano sygnaturę, odrzucamy go natychmiast
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate token") from exc
 
-    # 2. Szukamy tokenu w bazie (White-listing)
-    db_refresh_token = await refresh_token_repo.get_by_token(token=token_request.refresh_token)
+    # 2. Szukamy sesji w bazie (White-listing)
+    db_refresh_token = await _find_session(refresh_token_repo, token_request.refresh_token, payload)
 
-    # --- MECHANIZM "TOKEN REUSE DETECTION" ---
-    # Jeśli token jest ważny kryptograficznie (przeszedł punkt 1), ale NIE MA go w naszej bazie
-    # oznacza to, że ktoś (prawowity user lub haker) użył już skasowanego tokena.
-    # Względy bezpieczeństwa nakazują wtedy UNIEWAŻNIĆ wszystkie sesje (kompromitacja).
+    # Sesji nie ma: wylogowanie, zmiana hasła albo sesja zamknięta w punkcie 6.
+    # Odrzucamy TYLKO to żądanie. Kasowanie w tym miejscu wszystkich sesji użytkownika powodowało,
+    # że jedno urządzenie ze starym tokenem wylogowywało pozostałe, a one później kolejne.
     if not db_refresh_token:
-        # Awaryjnie czyścimy wszystkie sesje dla tego usera (wymusi ponowne podanie hasła)
-        if user_id_from_token:
-            await refresh_token_repo.delete_all_for_user(user_id=user_id_from_token)
-            
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token has been compromised or revoked. Please log in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    # ----------------------------------------
 
     # 3. Sprawdź, czy token po prostu nie wygasł z powodu czasu (7 dni)
     # Usunięto tu kasowanie tokena. Niech kasuje go cykliczny skrypt na serwerze 
@@ -196,16 +224,39 @@ async def refresh_access_token(
         }
     )
     
-    # 6. (Token Rotation): Unieważnij STARY token i wydaj NOWY
-    await refresh_token_repo.delete(token_id=db_refresh_token.id)
-    new_refresh_token = create_refresh_token(data={"sub": str(db_refresh_token.user_id)})
-    expires_at = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    
-    await refresh_token_repo.create(
-        user_id=db_refresh_token.user_id,
-        token=new_refresh_token,
-        expires_at=expires_at
+    # 6. (Token Rotation): podmień token sesji na NOWY
+    session_id = db_refresh_token.id
+    new_refresh_token = create_refresh_token(
+        data={
+            "sub": str(user.id),
+            "sid": session_id,
+            "prev": token_fingerprint(token_request.refresh_token),
+        }
     )
+    rotated = await refresh_token_repo.rotate(
+        session_id=session_id,
+        old_token=token_request.refresh_token,
+        new_token=new_refresh_token,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    )
+
+    # --- MECHANIZM "TOKEN REUSE DETECTION" ---
+    # Sesja istnieje, ale ma już nowszy token, czyli ktoś użył starego drugi raz.
+    if not rotated:
+        current = await refresh_token_repo.get_by_id(session_id)
+        if current and _is_just_replaced(token_request.refresh_token, current.refresh_token):
+            # Uczciwy przypadek: oddajemy ten sam nowy token, żeby wszyscy klienci sesji mieli jeden
+            new_refresh_token = current.refresh_token
+        else:
+            # Możliwa kradzież tokena: zamykamy tę sesję (także dla posiadacza nowszego tokena),
+            # ale nie ruszamy innych urządzeń użytkownika.
+            await refresh_token_repo.delete(token_id=session_id)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been compromised or revoked. Please log in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    # ----------------------------------------
 
     return {
         "access_token": new_access_token,

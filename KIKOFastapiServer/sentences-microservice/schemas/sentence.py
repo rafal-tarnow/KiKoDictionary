@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, computed_field
 from datetime import datetime
 from typing import Optional, List
 from src.core.config import settings
@@ -34,6 +34,21 @@ class Sentence(BaseModel):
     # ==============================================================================
 
 
+class MySentence(Sentence):
+    """Zdanie właściciela razem z postępem nauki. Na /community postępu NIE pokazujemy."""
+    due_at: Optional[datetime] = None  # None = nowe, jeszcze nie powtarzane
+    interval_days: float
+    ease_factor: float
+    repetitions: int
+    lapses: int
+    last_reviewed_at: Optional[datetime] = None
+
+    @computed_field
+    @property
+    def is_new(self) -> bool:
+        return self.due_at is None
+
+
 # ================= [NOWE - PRODUKCJA]: Schematy Paginacji =================
 class SentenceReorder(BaseModel):
     """Wynik przeciagniecia: ID zdan bezposrednio NAD (prev_id) i POD (next_id) nowym miejscem."""
@@ -50,4 +65,12 @@ class PaginatedSentences(BaseModel):
     total: int
     total_pages: int
     is_authenticated: Optional[bool] = None # Zwracane tylko na /community
+
+
+class PaginatedMySentences(BaseModel):
+    data: List[MySentence]
+    page: int
+    per_page: int
+    total: int
+    total_pages: int
 # ==========================================================================

@@ -23,6 +23,7 @@ void main() {
     test('strony wymagające logowania -> /login z adresem powrotu', () {
       expect(redirect(guest, '/settings'), '/login?from=%2Fsettings');
       expect(redirect(guest, '/projects/5'), '/login?from=%2Fprojects%2F5');
+      expect(redirect(guest, '/sentences/study'), '/login?from=%2Fsentences%2Fstudy');
       expect(redirect(guest, '/onboarding'), '/login?from=%2Fonboarding');
     });
   });

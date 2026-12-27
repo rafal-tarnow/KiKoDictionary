@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from maia_srs import DEFAULT_EASE
 from sqlalchemy import ForeignKey, Index, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -11,15 +12,13 @@ from src.db.types import UTCDateTime
 if TYPE_CHECKING:
     from src.db.models.deck import Deck
 
-DEFAULT_EASE_FACTOR = 2.5
-
 
 class Card(TimestampMixin, PositionMixin, Base):
     """
     Fiszka: pytanie i odpowiedz w Markdown (z blokami kodu ```python ... ```).
     Backend przechowuje surowy Markdown - renderuje go frontend.
 
-    Pola SRS (spaced repetition, algorytm SM-2 - patrz `src/services/srs.py`):
+    Pola SRS (spaced repetition, algorytm SM-2 - patrz `../shared/maia_srs`):
       - due_at = NULL -> karta nowa (jeszcze nie powtarzana),
       - interval_days / ease_factor / repetitions -> stan algorytmu,
       - lapses -> ile razy zapomniana karta (statystyka "trudnych" kart).
@@ -36,7 +35,7 @@ class Card(TimestampMixin, PositionMixin, Base):
     # --- Spaced repetition ---
     due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     interval_days: Mapped[float] = mapped_column(default=0.0, nullable=False)
-    ease_factor: Mapped[float] = mapped_column(default=DEFAULT_EASE_FACTOR, nullable=False)
+    ease_factor: Mapped[float] = mapped_column(default=DEFAULT_EASE, nullable=False)
     repetitions: Mapped[int] = mapped_column(default=0, nullable=False)
     lapses: Mapped[int] = mapped_column(default=0, nullable=False)
     last_reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -11,8 +11,9 @@ class RefreshTokenRepository:
     def __init__(self, db_session: AsyncSession):
         self.db = db_session
 
-    async def create(self, user_id: str, token: str, expires_at: datetime) -> RefreshToken:
+    async def create(self, session_id: str, user_id: str, token: str, expires_at: datetime) -> RefreshToken:
         db_token = RefreshToken(
+            id=session_id,
             user_id=user_id,
             refresh_token=token,
             expires_at=expires_at
@@ -30,6 +31,29 @@ class RefreshTokenRepository:
         )
         return result.scalars().first()
     
+    async def get_by_id(self, session_id: str) -> Optional[RefreshToken]:
+        """Aktualny stan sesji - zawsze prosto z bazy, z pominięciem obiektu wczytanego wcześniej."""
+        result = await self.db.execute(
+            select(RefreshToken)
+            .filter(RefreshToken.id == session_id)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalars().first()
+
+    async def rotate(self, session_id: str, old_token: str, new_token: str, expires_at: datetime) -> bool:
+        """
+        Podmienia token sesji, ale tylko jeśli nikt nie zrobił tego wcześniej.
+        Jeden warunkowy UPDATE: z kilku równoległych żądań wygrywa dokładnie jedno (True).
+        """
+        result = await self.db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.id == session_id, RefreshToken.refresh_token == old_token)
+            .values(refresh_token=new_token, expires_at=expires_at)
+            .execution_options(synchronize_session=False)
+        )
+        await self.db.commit()
+        return result.rowcount == 1
+
     async def delete(self, token_id: str) -> None:
         # Pojedynczy DELETE ... WHERE zamiast pobrania + usunięcia obiektu.
         # Jest idempotentny: gdy dwa równoległe żądania (np. podwójne wylogowanie)

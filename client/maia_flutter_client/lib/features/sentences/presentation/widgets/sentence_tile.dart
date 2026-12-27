@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/spaced_repetition/review_status.dart';
 import '../../../../core/widgets/blur_reveal.dart';
 import '../../data/sentence_model.dart';
 import '../delete_sentence_controller.dart';
 import '../sentences_provider.dart';
 import 'sentence_form_dialog.dart';
 
-enum _SentenceAction { edit, moveToTop, moveToBottom, delete }
+enum _SentenceAction { edit, moveToTop, moveToBottom, resetProgress, delete }
 
 /// Kafelek zdania na liście "My Sentences".
 ///
@@ -50,6 +51,8 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
         _move(toTop: true);
       case _SentenceAction.moveToBottom:
         _move(toTop: false);
+      case _SentenceAction.resetProgress:
+        _showResetConfirmation();
       case _SentenceAction.delete:
         _showDeleteConfirmation();
     }
@@ -96,6 +99,38 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
                 label: "GO TO PAGE $targetPage",
                 onPressed: () => notifier.loadSentences(page: targetPage),
               ),
+      ),
+    );
+  }
+
+  Future<void> _showResetConfirmation() async {
+    // Jak w _move: po odświeżeniu listy ten kafelek może już nie istnieć
+    final container = ProviderScope.containerOf(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Reset progress"),
+        content: const Text("The sentence will become new again and its review history will be lost."),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text("CANCEL")),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text("RESET"),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final success = await container.read(sentencesProvider.notifier).resetProgress(widget.sentence.id);
+    if (success) return;
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text("Failed to reset the progress."),
+        backgroundColor: Colors.red,
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -189,6 +224,10 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
                 const SizedBox(height: 4),
                 Row(
                   children: [
+                    if (sentence.canBeStudied) ...[
+                      Flexible(child: ReviewStatusChips(dueAt: sentence.dueAt, lapses: sentence.lapses)),
+                      const SizedBox(width: 10),
+                    ],
                     Icon(Icons.language, size: 14, color: Colors.grey[600]),
                     const SizedBox(width: 4),
                     Text(
@@ -273,6 +312,11 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
           enabled: !widget.isLastOverall,
           child: const _MenuRow(icon: Icons.vertical_align_bottom, label: "Move to end"),
         ),
+        if (!widget.sentence.isNew)
+          const PopupMenuItem(
+            value: _SentenceAction.resetProgress,
+            child: _MenuRow(icon: Icons.restart_alt, label: "Reset progress"),
+          ),
         PopupMenuItem(
           value: _SentenceAction.delete,
           child: _MenuRow(icon: Icons.delete, label: "Delete", color: Colors.red.shade700),

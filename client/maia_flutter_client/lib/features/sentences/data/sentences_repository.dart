@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/dio_provider.dart';
+import '../../../core/spaced_repetition/review_models.dart';
 import 'sentence_model.dart';
+import 'sentence_review_models.dart';
 import 'sentence_create_model.dart';
 import 'sentence_update_model.dart';
 
@@ -161,6 +163,31 @@ class SentencesRepository {
   /// Na sam koniec listy (dół ostatniej strony).
   Future<Sentence> moveSentenceToBottom(int id) async {
     final response = await _dio.post('/api/sentences/$id/move-to-bottom');
+    return Sentence.fromJson(response.data);
+  }
+
+  // ================= Powtórki (spaced repetition) =================
+  /// Zdania do nauki teraz: najpierw zaległe, potem nowe.
+  Future<List<SentenceReviewItem>> getReviewBatch({int limit = 20}) async {
+    final response = await _dio.get('/api/sentences/review', queryParameters: {'limit': limit});
+    final List<dynamic> items = response.data['sentences'];
+    return items.map((e) => SentenceReviewItem.fromJson(e)).toList();
+  }
+
+  Future<SentenceReviewStats> getReviewStats() async {
+    final response = await _dio.get('/api/sentences/review/stats');
+    return SentenceReviewStats.fromJson(response.data);
+  }
+
+  /// Ocena po odsłonięciu odpowiedzi. Zwraca zdanie z nowym terminem powtórki.
+  Future<SentenceReviewItem> reviewSentence(int id, ReviewRating rating) async {
+    final response = await _dio.post('/api/sentences/$id/review', data: {'rating': rating.apiValue});
+    return SentenceReviewItem.fromJson(response.data);
+  }
+
+  /// Zdanie znowu jest "nowe" - algorytm zaczyna od zera.
+  Future<Sentence> resetProgress(int id) async {
+    final response = await _dio.post('/api/sentences/$id/reset-progress');
     return Sentence.fromJson(response.data);
   }
 }

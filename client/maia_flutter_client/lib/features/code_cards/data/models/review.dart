@@ -1,44 +1,20 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/spaced_repetition/review_models.dart';
 import 'code_card.dart';
 
-/// Ocena po odsłonięciu odpowiedzi (jak w Anki).
-enum ReviewRating {
-  again('again', 'Again'),
-  hard('hard', 'Hard'),
-  good('good', 'Good'),
-  easy('easy', 'Easy');
-
-  final String apiValue;
-  final String label;
-
-  const ReviewRating(this.apiValue, this.label);
-}
-
-/// Za ile karta wróci po każdej z ocen - podpisy przycisków.
-class IntervalPreview extends Equatable {
-  final Map<ReviewRating, Duration> intervals;
-
-  const IntervalPreview(this.intervals);
-
-  Duration? operator [](ReviewRating rating) => intervals[rating];
-
-  factory IntervalPreview.fromJson(Map<String, dynamic> json) {
-    return IntervalPreview({
-      for (final rating in ReviewRating.values)
-        if (json[rating.apiValue] case final int seconds) rating: Duration(seconds: seconds),
-    });
-  }
-
-  @override
-  List<Object?> get props => [intervals];
-}
-
 /// Karta w sesji nauki razem z podglądem odstępów.
-class ReviewItem extends Equatable {
+class ReviewItem extends Equatable implements ReviewEntry {
   final CodeCard card;
+  @override
   final IntervalPreview nextIntervals;
 
   const ReviewItem({required this.card, required this.nextIntervals});
+
+  @override
+  int get id => card.id;
+
+  @override
+  bool get isNew => card.isNew;
 
   factory ReviewItem.fromJson(Map<String, dynamic> json) {
     return ReviewItem(

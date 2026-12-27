@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/sentence_update_model.dart';
 import '../data/sentences_repository.dart';
+import 'sentence_study_controller.dart';
 import 'sentences_provider.dart';
 import '../../../core/network/api_error_handler.dart';
 
@@ -35,6 +36,11 @@ class EditSentenceController extends StateNotifier<AsyncValue<void>> {
 
       // 2. Aktualizacja lokalnego stanu listy (nie musimy odświeżać całej strony!)
       _ref.read(sentencesProvider.notifier).updateSentenceLocally(updatedSentence);
+
+      // Edycja otwarta z trybu nauki: przerwana sesja od razu pokazuje poprawioną treść
+      if (_ref.exists(sentenceStudyControllerProvider)) {
+        _ref.read(sentenceStudyControllerProvider.notifier).applyEdit(updatedSentence);
+      }
 
       // ================= ZMIANA: Zabezpieczenie asynchroniczne =================
       if (!mounted) return false;

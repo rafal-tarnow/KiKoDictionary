@@ -9,7 +9,7 @@ import 'package:maia_flutter_client/features/auth/presentation/controllers/auth_
 import 'package:maia_flutter_client/features/auth/presentation/login_page.dart';
 import 'package:maia_flutter_client/features/code_cards/data/cards_repository.dart';
 import 'package:maia_flutter_client/features/code_cards/data/decks_repository.dart';
-import 'package:maia_flutter_client/features/code_cards/data/models/review.dart';
+import 'package:maia_flutter_client/core/spaced_repetition/review_models.dart';
 import 'package:maia_flutter_client/features/code_cards/presentation/widgets/code_card_tile.dart';
 import 'package:maia_flutter_client/features/code_cards/presentation/widgets/markdown_content.dart';
 import 'package:maia_flutter_client/features/user/presentation/controllers/user_controller.dart';

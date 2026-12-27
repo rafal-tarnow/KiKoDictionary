@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/presentation/controllers/auth_controller.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/spaced_repetition/review_status.dart';
 import '../../core/widgets/app_scaffold.dart';
 import '../auth/auth_routes.dart';
+import 'presentation/sentence_review_stats_provider.dart';
 import 'presentation/sentences_provider.dart';
 import 'presentation/widgets/sentence_form_dialog.dart';
 import 'presentation/widgets/sentence_tile.dart';
+import 'sentences_routes.dart';
 
 class SentencesPage extends ConsumerWidget {
   const SentencesPage({super.key});
@@ -318,6 +321,7 @@ class SentencesPage extends ConsumerWidget {
                       // + długie przytrzymanie kafelka na ekranach dotykowych.
                       // Między stronami przenosi się z menu kafelka ("Move to top" / "Move to end").
                       ReorderableListView.builder(
+                        header: const _StudyHeader(),
                         itemCount: sentencesState.sentences.length,
                         padding: const EdgeInsets.only(
                           left: 8,
@@ -369,6 +373,29 @@ class SentencesPage extends ConsumerWidget {
         ],
       ),
       ),
+    );
+  }
+}
+
+/// Liczniki nauki i "STUDY NOW" nad listą (przewija się razem z nią).
+/// Bez liczników (ładowanie, błąd) lista działa normalnie, tylko bez ramki.
+class _StudyHeader extends ConsumerWidget {
+  const _StudyHeader();
+
+  static String _count(int count) => "$count ${count == 1 ? 'sentence' : 'sentences'}";
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(sentenceReviewStatsProvider).valueOrNull;
+    if (stats == null || stats.total == 0) return const SizedBox.shrink();
+
+    return StudyPanel(
+      color: Colors.deepPurple,
+      margin: const EdgeInsets.only(bottom: 6), // lista ma już własne marginesy
+      stats: ReviewStatsRow(totalLabel: _count(stats.total), dueCount: stats.dueCount, newCount: stats.newCount),
+      toStudyLabel: stats.toStudyCount == 0 ? null : _count(stats.toStudyCount),
+      nextDueAt: stats.nextDueAt,
+      onStudy: () => SentencesRoutes.openStudy(context),
     );
   }
 }

@@ -1,29 +1,19 @@
+from maia_srs import Rating, apply_review, next_intervals
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings
 from src.db.models import Card
 from src.db.types import utc_now
-from src.domain.srs import Rating, SrsState, preview_intervals, schedule
 from src.repositories import CardRepository
 from src.schemas import CardRead, IntervalPreview, ReviewCard, ReviewSession
 from src.services.card_service import CardService
 from src.services.deck_service import DeckService
 
 
-def _state_of(card: Card) -> SrsState:
-    return SrsState(
-        repetitions=card.repetitions,
-        interval_days=card.interval_days,
-        ease_factor=card.ease_factor,
-        lapses=card.lapses,
-    )
-
-
 def to_review_card(card: Card) -> ReviewCard:
-    preview = preview_intervals(_state_of(card))
     return ReviewCard(
         card=CardRead.model_validate(card),
-        next_intervals=IntervalPreview(**{rating.value: seconds for rating, seconds in preview.items()}),
+        next_intervals=IntervalPreview(**next_intervals(card)),
     )
 
 
@@ -60,15 +50,6 @@ class ReviewService:
 
     async def review_card(self, user_id: str, deck_id: int, card_id: int, rating: Rating) -> ReviewCard:
         card = await self._cards.get_owned_card(user_id, deck_id, card_id)
-        now = utc_now()
-
-        result = schedule(_state_of(card), rating, now)
-        card.repetitions = result.state.repetitions
-        card.interval_days = result.state.interval_days
-        card.ease_factor = result.state.ease_factor
-        card.lapses = result.state.lapses
-        card.due_at = result.due_at
-        card.last_reviewed_at = now
-
+        apply_review(card, rating, utc_now())
         await self._session.commit()
         return to_review_card(card)
