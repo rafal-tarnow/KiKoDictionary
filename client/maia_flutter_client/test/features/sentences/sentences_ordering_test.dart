@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maia_flutter_client/core/speech/speech_engine.dart';
 import 'package:maia_flutter_client/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentence_model.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentence_review_models.dart';
@@ -10,6 +11,8 @@ import 'package:maia_flutter_client/features/sentences/data/sentences_repository
 import 'package:maia_flutter_client/features/sentences/presentation/sentences_provider.dart';
 import 'package:maia_flutter_client/features/sentences/presentation/widgets/sentence_tile.dart';
 import 'package:maia_flutter_client/features/sentences/sentences_page.dart';
+
+import '../../core/speech/fake_speech_engine.dart';
 
 Sentence _sentence(int id, {String source = 'pl', String target = 'en'}) => Sentence(
       id: id,
@@ -137,9 +140,15 @@ void main() {
   });
 
   group('SentenceTile', () {
+    late FakeSpeechEngine speech;
+
     Future<void> pumpTile(WidgetTester tester, Sentence sentence, {bool isFirst = false}) async {
+      speech = FakeSpeechEngine();
       await tester.pumpWidget(ProviderScope(
-        overrides: [sentencesRepositoryProvider.overrideWithValue(_FakeSentencesRepository([sentence]))],
+        overrides: [
+          sentencesRepositoryProvider.overrideWithValue(_FakeSentencesRepository([sentence])),
+          speechEngineProvider.overrideWithValue(speech),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: ReorderableListView(
@@ -158,18 +167,29 @@ void main() {
     bool isBlurred(WidgetTester tester, String text) =>
         find.ancestor(of: find.text(text), matching: find.byType(ImageFiltered)).evaluate().isNotEmpty;
 
-    testWidgets('tekst po angielsku jest domyślnie rozmyty, oko go odkrywa i chowa', (tester) async {
+    testWidgets('tekst po angielsku jest domyślnie rozmyty, stuknięcie w kafelek go odkrywa i chowa', (tester) async {
       await pumpTile(tester, _sentence(1));
 
       expect(isBlurred(tester, 'Sentence 1'), isTrue);
       expect(isBlurred(tester, 'Zdanie 1'), isFalse);
 
-      await tester.tap(find.byTooltip('Show English'));
-      await tester.pumpAndSettle();
-      expect(isBlurred(tester, 'Sentence 1'), isFalse);
+      for (final text in ['Sentence 1', 'Zdanie 1']) {
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+        expect(isBlurred(tester, 'Sentence 1'), isFalse);
 
-      await tester.tap(find.byTooltip('Hide English'));
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+        expect(isBlurred(tester, 'Sentence 1'), isTrue);
+      }
+    });
+
+    testWidgets('przewijanie palcem zaczęte na tekście nie odkrywa odpowiedzi', (tester) async {
+      await pumpTile(tester, _sentence(1));
+
+      await tester.drag(find.text('Sentence 1'), const Offset(0, -120));
       await tester.pumpAndSettle();
+
       expect(isBlurred(tester, 'Sentence 1'), isTrue);
     });
 
@@ -193,37 +213,28 @@ void main() {
       final textWidth = tester.getSize(find.textContaining('bardzo długie')).width;
       expect(textWidth, greaterThanOrEqualTo(280)); // poprzedni układ dawał ok. 208 px
 
-      // Uchwyt i oko na środku wysokości kafelka, menu w prawym górnym rogu, nad okiem
+      // Uchwyt i głośnik na środku wysokości kafelka, menu w prawym górnym rogu, nad głośnikiem
       final card = tester.getRect(find.byType(Card));
       final handle = tester.getCenter(find.byIcon(Icons.drag_indicator));
       final menu = tester.getRect(find.byTooltip('More actions'));
-      final eye = tester.getCenter(find.byTooltip('Show English'));
+      final speaker = tester.getCenter(find.byTooltip('Play pronunciation'));
       expect(handle.dy, closeTo(card.center.dy, 1));
-      expect(eye.dy, closeTo(card.center.dy, 1));
+      expect(speaker.dy, closeTo(card.center.dy, 1));
       expect(menu.top, closeTo(card.top + 8, 1)); // tuż przy górnej krawędzi (margines 4 + padding 4)
-      expect(menu.center.dx, closeTo(eye.dx, 1));
+      expect(menu.center.dx, closeTo(speaker.dx, 1));
       // Tekst nie wchodzi pod kolumnę akcji (może się z nią stykać)
       expect(menu.left, greaterThanOrEqualTo(tester.getTopRight(find.textContaining('bardzo długie')).dx));
     });
 
-    testWidgets('przy niskim kafelku oko nie zachodzi na menu', (tester) async {
+    testWidgets('przy niskim kafelku głośnik nie zachodzi na menu', (tester) async {
       await pumpTile(tester, _sentence(1)); // krótkie zdanie = niski kafelek
 
       final menu = tester.getRect(find.byTooltip('More actions'));
-      final eye = tester.getRect(find.byTooltip('Show English'));
+      final speaker = tester.getRect(find.byTooltip('Play pronunciation'));
       final card = tester.getRect(find.byType(Card));
-      expect(eye.top, greaterThanOrEqualTo(menu.bottom - 0.5));
-      expect(eye.bottom, lessThanOrEqualTo(card.bottom));
+      expect(speaker.top, greaterThanOrEqualTo(menu.bottom - 0.5));
+      expect(speaker.bottom, lessThanOrEqualTo(card.bottom));
       expect(tester.getCenter(find.byIcon(Icons.drag_indicator)).dy, closeTo(card.center.dy, 1));
-    });
-
-    testWidgets('dotknięcie rozmytego tekstu też go odkrywa', (tester) async {
-      await pumpTile(tester, _sentence(1));
-
-      await tester.tap(find.text('Sentence 1'));
-      await tester.pumpAndSettle();
-
-      expect(isBlurred(tester, 'Sentence 1'), isFalse);
     });
 
     testWidgets('gdy angielski jest językiem źródłowym, rozmyty jest oryginał', (tester) async {
@@ -231,6 +242,65 @@ void main() {
 
       expect(isBlurred(tester, 'Zdanie 1'), isTrue);
       expect(isBlurred(tester, 'Sentence 1'), isFalse);
+    });
+
+    testWidgets('głośnik czyta rozmyte tłumaczenie bez odkrywania go, drugie kliknięcie zatrzymuje', (tester) async {
+      await pumpTile(tester, _sentence(1));
+
+      await tester.tap(find.byTooltip('Play pronunciation'));
+      await tester.pumpAndSettle();
+      expect(speech.spoken, ['Sentence 1']);
+      expect(speech.languages, ['en-US']);
+      expect(isBlurred(tester, 'Sentence 1'), isTrue);
+
+      await tester.tap(find.byTooltip('Stop'));
+      await tester.pumpAndSettle();
+      expect(speech.isSpeaking, isFalse);
+      expect(find.byTooltip('Play pronunciation'), findsOneWidget);
+    });
+
+    testWidgets('bardzo szybkie drugie kliknięcie głośnika też zatrzymuje', (tester) async {
+      await pumpTile(tester, _sentence(1));
+
+      final button = find.byTooltip('Play pronunciation');
+      await tester.tap(button);
+      await tester.tap(button); // bez pump(): ekran nie zdążył się odświeżyć
+      await tester.pumpAndSettle();
+
+      expect(speech.isSpeaking, isFalse);
+      expect(button, findsOneWidget);
+    });
+
+    testWidgets('po przeczytaniu przycisk sam wraca do stanu początkowego', (tester) async {
+      await pumpTile(tester, _sentence(1));
+
+      await tester.tap(find.byTooltip('Play pronunciation'));
+      await tester.pumpAndSettle();
+      speech.finish();
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Play pronunciation'), findsOneWidget);
+    });
+
+    testWidgets('gdy oryginał jest po angielsku, czytany jest oryginał, a nie polskie tłumaczenie', (tester) async {
+      await pumpTile(tester, _sentence(1, source: 'en', target: 'pl'));
+
+      await tester.tap(find.byTooltip('Play pronunciation'));
+      await tester.pumpAndSettle();
+
+      expect(speech.spoken, ['Zdanie 1']);
+      expect(speech.languages, ['en-US']);
+    });
+
+    testWidgets('brak głosu dla języka pokazuje komunikat', (tester) async {
+      await pumpTile(tester, _sentence(1));
+      speech.available = {};
+
+      await tester.tap(find.byTooltip('Play pronunciation'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('This device has no voice for English.'), findsOneWidget);
+      expect(find.byTooltip('Play pronunciation'), findsOneWidget);
     });
 
     testWidgets('edycja i usuwanie są w menu, "Move to top" wyłączone dla pierwszego zdania', (tester) async {

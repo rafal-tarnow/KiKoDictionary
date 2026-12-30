@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../player/presentation/player_controller.dart';
 import '../data/sentence_update_model.dart';
 import '../data/sentences_repository.dart';
 import 'sentence_study_controller.dart';
@@ -40,6 +41,10 @@ class EditSentenceController extends StateNotifier<AsyncValue<void>> {
       // Edycja otwarta z trybu nauki: przerwana sesja od razu pokazuje poprawioną treść
       if (_ref.exists(sentenceStudyControllerProvider)) {
         _ref.read(sentenceStudyControllerProvider.notifier).applyEdit(updatedSentence);
+      }
+
+      if (_ref.exists(playerControllerProvider)) {
+        _ref.read(playerControllerProvider.notifier).applyEdit(updatedSentence);
       }
 
       // ================= ZMIANA: Zabezpieczenie asynchroniczne =================

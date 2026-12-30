@@ -16,6 +16,9 @@ class UserProfile(Base):
     # Miejsce na przyszłe ustawienia (np. cel nauki, motyw ui)
     ui_theme = Column(String, default="system", nullable=False)
 
+    # Akcent wymowy angielskiej w aplikacji: 'en-US' albo 'en-GB'
+    english_accent = Column(String(5), default="en-US", server_default="en-US", nullable=False)
+
     # ================= [ZMIANA 2]: Flaga Onboardingu =================
     # Domyślnie False, po przejściu ekranu powitalnego we Flutterze ustawiamy na True
     is_onboarding_completed = Column(Boolean, default=False, nullable=False)

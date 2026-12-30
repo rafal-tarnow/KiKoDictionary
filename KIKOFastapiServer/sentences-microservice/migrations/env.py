@@ -31,6 +31,8 @@ if os.getenv("DATABASE_URL"):
 from database import Base
 # Musisz zaimportować wszystkie modele, żeby Alembic je "zauważył"
 from models.sentence import Sentence
+from models.player_item import PlayerItem
+from models.player_settings import PlayerSettings
 
 target_metadata = Base.metadata
 # ==========================================

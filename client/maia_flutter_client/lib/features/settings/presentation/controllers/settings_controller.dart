@@ -1,6 +1,7 @@
 // ================= ZMIANA CAŁY PLIK =================
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_error_handler.dart';
+import '../../../../core/speech/english_accent.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../user/data/user_repository.dart'; // NOWE
@@ -99,6 +100,17 @@ class SettingsController extends StateNotifier<SettingsState> {
       final msg = ApiErrorHandler.getErrorMessage(e);
       state = state.copyWith(isLoading: false, error: msg);
       return false;
+    }
+  }
+
+  /// Zwraca komunikat błędu albo `null`. Nie rusza [state], bo ten błąd pokazuje karta języka.
+  Future<String?> updateEnglishAccent(EnglishAccent accent) async {
+    try {
+      await _userRepo.updateProfile(englishAccent: accent);
+      await _ref.read(userControllerProvider.notifier).fetchUser();
+      return null;
+    } catch (e) {
+      return ApiErrorHandler.getErrorMessage(e);
     }
   }
 

@@ -48,6 +48,27 @@ Uwagi:
 3. flutter doctor
 4. flutter run -d windows
 
+Wersja na Windows wymaga `nuget.exe` w PATH (używa go pakiet `flutter_tts`):
+`winget install Microsoft.NuGet`, a potem nowe okno terminala / VS Code.
+
+## Wymowa (text-to-speech)
+
+Przycisk z głośnikiem czyta tłumaczenie głosem wbudowanym w urządzenie albo przeglądarkę (`lib/core/speech/`).
+Gdy brakuje głosu dla języka, aplikacja pokazuje komunikat. Doinstalowanie na Windows:
+Ustawienia -> Czas i język -> Mowa -> Dodaj głosy.
+Akcent (amerykański / brytyjski) wybiera się w Settings; jest zapisany w profilu na serwerze (`english_accent`).
+
+## Player
+
+Zdania dodane z menu "⋮" (My Sentences, tryb nauki) czytane po kolei: `lib/features/player/`.
+Lista i ustawienia (tempo, przerwa, powtarzanie) są w serwisie sentences (`/api/sentences/player`),
+wspólne dla wszystkich urządzeń użytkownika.
+
+- Android: gra przy zgaszonym ekranie, z przyciskami w powiadomieniu (`audio_service`, usługa i uprawnienia
+  w `AndroidManifest.xml`, `MainActivity` dziedziczy po `AudioServiceActivity`).
+- Windows: gra też po zminimalizowaniu okna.
+- Przeglądarka: gra w innej karcie, ale przy zgaszonym ekranie telefonu system może ją uciszyć.
+
 ## Nawigacja (go_router)
 
 Każda strona ma adres URL (w wersji web: `.../flutter/#/projects/5`), historię i działający przycisk "wstecz".

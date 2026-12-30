@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../player/presentation/player_controller.dart';
 import '../data/sentences_repository.dart';
 import 'sentences_provider.dart';
 import '../../../core/network/api_error_handler.dart';
@@ -28,6 +29,9 @@ class DeleteSentenceController {
     try {
       // Wywołanie API (asynchronicznie)
       await repo.deleteSentence(sentenceId);
+      if (_ref.exists(playerControllerProvider)) {
+        _ref.read(playerControllerProvider.notifier).forget(sentenceId);
+      }
 
       // Zabezpieczenie przed wyciekiem
       if (!context.mounted) return;

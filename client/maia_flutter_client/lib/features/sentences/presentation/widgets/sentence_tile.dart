@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/spaced_repetition/review_status.dart';
+import '../../../../core/speech/speak_button.dart';
 import '../../../../core/widgets/blur_reveal.dart';
+import '../../../player/presentation/add_to_player.dart';
 import '../../data/sentence_model.dart';
 import '../delete_sentence_controller.dart';
 import '../sentences_provider.dart';
 import 'sentence_form_dialog.dart';
 
-enum _SentenceAction { edit, moveToTop, moveToBottom, resetProgress, delete }
+enum _SentenceAction { edit, addToPlayer, moveToTop, moveToBottom, resetProgress, delete }
 
 /// Kafelek zdania na liście "My Sentences".
 ///
 /// Układ jak w Daily Tasks / Projects: uchwyt przeciągania po lewej, rzadziej używane
-/// akcje w menu "⋮". Tekst po angielsku jest domyślnie rozmyty (tryb nauki) -
-/// odkrywa go przycisk z okiem albo dotknięcie rozmytego tekstu.
+/// akcje w menu "⋮". Tekst po angielsku jest domyślnie rozmyty (tryb nauki).
+/// Jak w Code Cards: stuknięcie w kafelek odkrywa go i ukrywa ponownie.
+/// Przycisk z głośnikiem czyta tekst po angielsku, także rozmyty (nauka ze słuchu).
 class SentenceTile extends ConsumerStatefulWidget {
   final Sentence sentence;
 
@@ -47,6 +50,8 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
           context: context,
           builder: (context) => SentenceFormDialog(sentence: widget.sentence),
         );
+      case _SentenceAction.addToPlayer:
+        addToPlayer(context, widget.sentence);
       case _SentenceAction.moveToTop:
         _move(toTop: true);
       case _SentenceAction.moveToBottom:
@@ -168,18 +173,22 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(4.0),
-        child: ConstrainedBox(
-          // Zawsze jest miejsce na menu i oko jedno pod drugim
-          constraints: const BoxConstraints(minHeight: 2 * _actionSize),
-          child: Stack(
-            children: [
-              _buildContentRow(sentence, hideOriginal, hideTranslation),
-              // Kolumna akcji nałożona na zarezerwowane miejsce po prawej - zna wysokość kafelka,
-              // więc może ustawić oko na środku (patrz _buildActions)
-              Positioned(top: 0, bottom: 0, right: 0, width: _actionSize, child: _buildActions()),
-            ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _toggleEnglish,
+        child: Padding(
+          padding: const EdgeInsets.all(4.0),
+          child: ConstrainedBox(
+            // Zawsze jest miejsce na menu i głośnik jedno pod drugim
+            constraints: const BoxConstraints(minHeight: 2 * _actionSize),
+            child: Stack(
+              children: [
+                _buildContentRow(sentence, hideOriginal, hideTranslation),
+                // Kolumna akcji nałożona na zarezerwowane miejsce po prawej - zna wysokość kafelka,
+                // więc może ustawić głośnik na środku (patrz _buildActions)
+                Positioned(top: 0, bottom: 0, right: 0, width: _actionSize, child: _buildActions()),
+              ],
+            ),
           ),
         ),
       ),
@@ -241,37 +250,35 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
           ),
         ),
 
-        // Miejsce na kolumnę akcji (menu + oko), nakładaną w build()
+        // Miejsce na kolumnę akcji (menu + głośnik), nakładaną w build()
         const SizedBox(width: _actionSize),
       ],
     );
   }
 
-  /// Menu w prawym górnym rogu, oko na środku wysokości kafelka.
-  /// Przy niskim kafelku oko nie wchodzi na menu - staje tuż pod nim.
+  /// Menu w prawym górnym rogu, głośnik na środku wysokości kafelka.
+  /// Przy niskim kafelku głośnik nie wchodzi na menu - staje tuż pod nim.
   Widget _buildActions() {
+    final sentence = widget.sentence;
     return LayoutBuilder(
       builder: (context, constraints) {
         final centeredTop = (constraints.maxHeight - _actionSize) / 2;
-        final eyeTop = centeredTop < _actionSize ? _actionSize : centeredTop;
+        final speakTop = centeredTop < _actionSize ? _actionSize : centeredTop;
         return Stack(
           children: [
             Positioned(top: 0, left: 0, right: 0, child: _buildMenu()),
-            Positioned(
-              top: eyeTop,
-              left: 0,
-              right: 0,
-              child: IconButton(
-                tooltip: _isEnglishRevealed ? "Hide English" : "Show English",
-                onPressed: _toggleEnglish,
-                style: _compactIconStyle,
-                iconSize: _compactIconSize,
-                icon: Icon(
-                  _isEnglishRevealed ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                  color: Colors.grey.shade700,
+            if (sentence.hasEnglishText)
+              Positioned(
+                top: speakTop,
+                left: 0,
+                right: 0,
+                child: SpeakButton(
+                  text: sentence.englishText,
+                  language: sentence.englishTextLanguage,
+                  style: _compactIconStyle,
+                  iconSize: _compactIconSize,
                 ),
               ),
-            ),
           ],
         );
       },
@@ -302,6 +309,11 @@ class _SentenceTileState extends ConsumerState<SentenceTile> {
           value: _SentenceAction.edit,
           child: _MenuRow(icon: Icons.edit, label: "Edit"),
         ),
+        if (widget.sentence.hasEnglishText)
+          const PopupMenuItem(
+            value: _SentenceAction.addToPlayer,
+            child: _MenuRow(icon: addToPlayerIcon, label: addToPlayerLabel),
+          ),
         PopupMenuItem(
           value: _SentenceAction.moveToTop,
           enabled: !widget.isFirstOverall,

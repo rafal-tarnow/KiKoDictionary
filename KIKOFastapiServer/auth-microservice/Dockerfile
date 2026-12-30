@@ -18,4 +18,5 @@ RUN poetry install --only main --no-root
 
 COPY . .
 
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8002"]
+# Przy starcie kontenera schemat bazy jest dociągany do najnowszej migracji, potem startuje API (jak w sentences)
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn src.main:app --host 0.0.0.0 --port 8002"]

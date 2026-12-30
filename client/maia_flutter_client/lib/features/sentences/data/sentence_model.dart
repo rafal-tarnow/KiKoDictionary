@@ -37,6 +37,12 @@ class Sentence extends Equatable {
   /// Tekst po angielsku - odpowiedź w trybie nauki (rozmyta na liście).
   String get englishText => hidesOriginalText ? originalText : translatedText;
 
+  /// Język odpowiedzi - w nim jest odtwarzana wymowa.
+  String get englishTextLanguage => hidesOriginalText ? sourceLanguage : targetLanguage;
+
+  /// Jest co przeczytać na głos (głośnik, Player).
+  bool get hasEnglishText => englishText.trim().isNotEmpty;
+
   /// Druga wersja językowa - pytanie w trybie nauki.
   String get promptText => hidesOriginalText ? translatedText : originalText;
 

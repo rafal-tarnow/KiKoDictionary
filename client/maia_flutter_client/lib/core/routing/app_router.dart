@@ -7,6 +7,7 @@ import '../../features/captcha/captcha_routes.dart';
 import '../../features/code_cards/code_cards_routes.dart';
 import '../../features/dictionary/dictionary_routes.dart';
 import '../../features/home/home_routes.dart';
+import '../../features/player/player_routes.dart';
 import '../../features/projects/projects_routes.dart';
 import '../../features/sentences/sentences_routes.dart';
 import '../../features/settings/settings_routes.dart';
@@ -25,6 +26,7 @@ final routeAccessRules = RouteAccessRules(
   guestOnlyPaths: AuthRoutes.guestOnlyPaths,
   loginRequiredPaths: [
     SettingsRoutes.settingsPath,
+    PlayerRoutes.playerPath,
     '${SentencesRoutes.mySentencesPath}/', // tryb nauki; sama lista ma widok dla gościa
     '${ProjectsRoutes.listPath}/', // szczegóły projektu; sama lista ma widok dla gościa
     '${CodeCardsRoutes.listPath}/', // talia, nauka, edytor; sama lista ma widok dla gościa
@@ -57,6 +59,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           HomeRoutes.branch(),
           WordsRoutes.branch(),
           ...SentencesRoutes.branches(),
+          PlayerRoutes.branch(),
           TodosRoutes.branch(),
           ProjectsRoutes.branch(),
           CodeCardsRoutes.branch(),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/widgets/app_scaffold.dart';
 import '../../home/home_routes.dart';
 import 'controllers/settings_controller.dart';
+import 'widgets/english_accent_selector.dart';
 import 'widgets/language_selector.dart';
 import 'widgets/username_editor.dart';
 import 'widgets/subscription_card.dart';
@@ -97,6 +98,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               const SizedBox(height: 16),
 
               const LanguageSelector(),
+
+              const SizedBox(height: 16),
+
+              const EnglishAccentSelector(),
 
               // const SizedBox(height: 48),
 

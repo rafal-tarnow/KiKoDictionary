@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:maia_flutter_client/core/speech/english_accent.dart';
 import 'package:maia_flutter_client/features/auth/data/models/user_model.dart';
 import 'package:maia_flutter_client/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:maia_flutter_client/features/user/data/models/user_profile_model.dart';
@@ -37,11 +38,16 @@ class FakeUserController extends StateNotifier<AsyncValue<User?>> implements Use
   void clearUser() => state = const AsyncValue.data(null);
 }
 
-User testUser({bool onboardingCompleted = true}) => User(
+User testUser({bool onboardingCompleted = true, EnglishAccent accent = EnglishAccent.american}) => User(
       id: 'user-1',
       username: 'tom',
       email: 'tom@example.com',
       role: 'REGULAR',
       accountSubscription: 'FREE',
-      profile: UserProfile(nativeLanguage: 'pl', uiTheme: 'light', isOnboardingCompleted: onboardingCompleted),
+      profile: UserProfile(
+        nativeLanguage: 'pl',
+        uiTheme: 'light',
+        isOnboardingCompleted: onboardingCompleted,
+        englishAccent: accent,
+      ),
     );

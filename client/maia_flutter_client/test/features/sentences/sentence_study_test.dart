@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:maia_flutter_client/core/routing/app_router.dart';
 import 'package:maia_flutter_client/core/spaced_repetition/review_models.dart';
+import 'package:maia_flutter_client/core/speech/speech_engine.dart';
 import 'package:maia_flutter_client/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:maia_flutter_client/features/player/background/background_playback.dart';
+import 'package:maia_flutter_client/features/player/data/player_repository.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentence_model.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentence_review_models.dart';
 import 'package:maia_flutter_client/features/sentences/data/sentence_update_model.dart';
@@ -14,6 +17,8 @@ import 'package:maia_flutter_client/features/sentences/data/sentences_repository
 import 'package:maia_flutter_client/features/user/presentation/controllers/user_controller.dart';
 import 'package:maia_flutter_client/main.dart';
 import '../../core/routing/routing_fakes.dart';
+import '../../core/speech/fake_speech_engine.dart';
+import '../player/player_fakes.dart';
 
 const _preview = IntervalPreview({
   ReviewRating.again: Duration(minutes: 10),
@@ -102,6 +107,8 @@ class _FakeSentencesRepository extends SentencesRepository {
 
 void main() {
   late GoRouter router;
+  late FakeSpeechEngine speech;
+  late FakePlayerRepository player;
 
   String location() => router.routerDelegate.currentConfiguration.uri.toString();
 
@@ -116,10 +123,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = _FakeSentencesRepository(sentences);
+    speech = FakeSpeechEngine();
+    player = FakePlayerRepository([], repo.items);
     final container = ProviderContainer(overrides: [
       authControllerProvider.overrideWith((ref) => FakeAuthController(loggedIn: true)),
       userControllerProvider.overrideWith((ref) => FakeUserController(testUser())),
       sentencesRepositoryProvider.overrideWithValue(repo),
+      speechEngineProvider.overrideWithValue(speech),
+      playerRepositoryProvider.overrideWithValue(player),
+      backgroundPlaybackProvider.overrideWithValue(FakeBackgroundPlayback()),
     ]);
     addTearDown(container.dispose);
     router = container.read(appRouterProvider);
@@ -231,6 +243,25 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('wymowa: dopiero po odsłonięciu, ocena ją ucisza, a skróty klawiszowe działają dalej', (tester) async {
+    final repo = await pumpApp(tester, [_sentence(1), _sentence(2)], path: '/sentences/study');
+    expect(find.byTooltip('Play pronunciation'), findsNothing);
+
+    await tapText(tester, 'SHOW ANSWER');
+    await tester.tap(find.byTooltip('Play pronunciation'));
+    await tester.pumpAndSettle();
+    expect(speech.spoken, ['Sentence 1']);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.pumpAndSettle();
+    expect(repo.reviews, [(id: 1, rating: ReviewRating.good)]);
+    expect(speech.isSpeaking, isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.text('Sentence 2'), findsOneWidget);
+  });
+
   testWidgets('nieudana ocena: komunikat i to samo zdanie do ponownej próby', (tester) async {
     final repo = await pumpApp(tester, [_sentence(1)], path: '/sentences/study');
     repo.failReview = true;
@@ -265,5 +296,52 @@ void main() {
     await pumpApp(tester, [_sentence(1, original: '')]);
 
     expect(find.text('New'), findsNothing);
+  });
+
+  group('"Add to player"', () {
+    Future<void> addFromMenu(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('More actions').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Remove from player'), findsNothing); // usuwa się tylko w Playerze
+      await tapText(tester, 'Add to player');
+    }
+
+    testWidgets('z listy: dodaje raz, a potem mówi, że zdanie już tam jest', (tester) async {
+      await pumpApp(tester, [_sentence(1), _sentence(2)]);
+
+      await addFromMenu(tester);
+      expect(player.items.map((s) => s.id), [1]);
+      expect(find.text('Added to the player.'), findsOneWidget);
+
+      await addFromMenu(tester);
+      expect(player.items, hasLength(1));
+      expect(find.text('This sentence is already in the player.'), findsOneWidget);
+    });
+
+    testWidgets('z trybu nauki, bez przerywania sesji', (tester) async {
+      await pumpApp(tester, [_sentence(1), _sentence(2)], path: '/sentences/study');
+
+      await addFromMenu(tester);
+
+      expect(player.items.map((s) => s.id), [1]);
+      expect(find.text('Added to the player.'), findsOneWidget);
+      expect(find.text('Zdanie 1'), findsOneWidget);
+      expect(find.text('SHOW ANSWER'), findsOneWidget);
+    });
+
+    testWidgets('błąd serwera widać na ekranie', (tester) async {
+      await pumpApp(tester, [_sentence(1)]);
+      player.shouldFail = true;
+      await addFromMenu(tester);
+      expect(find.text('Boom'), findsOneWidget);
+    });
+
+    testWidgets('zdania bez angielskiego tekstu nie da się dodać', (tester) async {
+      await pumpApp(tester, [_sentence(1, translated: '')]);
+      await tester.tap(find.byTooltip('More actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Add to player'), findsNothing);
+    });
   });
 }

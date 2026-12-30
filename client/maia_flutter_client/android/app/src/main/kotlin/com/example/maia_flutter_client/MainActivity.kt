@@ -1,5 +1,6 @@
 package com.example.maia_flutter_client
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 
-class MainActivity : FlutterActivity()
+// Zamiast FlutterActivity: Player gra dalej, gdy system zamknie okno aplikacji
+class MainActivity : AudioServiceActivity()

@@ -72,5 +72,19 @@ Tutaj są tylko: wybór zdań do sesji i zapis postępu (`crud/sentence_review.p
 
 - Zdania bez oryginału albo bez tłumaczenia nie trafiają do nauki.
 - Edycja treści nie zmienia postępu. `/community` nie pokazuje cudzego postępu, a sklonowane zdanie zaczyna jako nowe.
+## Player
+Lista zdań do odsłuchania (`crud/player.py`, `routers/player.py`), wspólna dla wszystkich urządzeń użytkownika.
+Tabela `player_items` trzyma tylko odnośnik do zdania i kolejność; głos czyta aplikacja.
+Ustawienia Playera są w `player_settings` (jeden wiersz na użytkownika, brak wiersza = domyślne).
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| GET | `/api/sentences/player` | cała lista w kolejności odtwarzania i ustawienia |
+| PATCH | `/api/sentences/player/settings` | `speed_percent`, `pause_seconds`, `repeat` (`all`/`one`/`off`); pominięte zostają |
+| PUT | `/api/sentences/player/{id}` | dodaje na koniec; `added: false`, gdy zdanie już jest |
+| DELETE | `/api/sentences/player/{id}` | zdejmuje z listy (zdanie zostaje) |
+| POST | `/api/sentences/player/{id}/reorder` | `{"prev_id": .., "next_id": ..}` jak na liście zdań |
+
+## Uruchomienie i testy
 - Uruchomienie poza Dockerem wymaga `PYTHONPATH=../shared`.
 - Testy: `pip install -r requirements.txt -r requirements-dev.txt`, potem `pytest`.

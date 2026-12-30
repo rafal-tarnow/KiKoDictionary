@@ -69,7 +69,11 @@ void main() {
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
     // Na niskim ekranie telefonu pozycja może być poniżej - Drawer się przewija
-    await tester.ensureVisible(find.text('Code Cards'));
+    await tester.scrollUntilVisible(
+      find.text('Code Cards'),
+      100,
+      scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('PROGRAMMING'), findsOneWidget);
 

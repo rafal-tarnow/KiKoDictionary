@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/code_cards/code_cards_routes.dart';
 import '../../features/home/home_routes.dart';
+import '../../features/player/player_routes.dart';
 import '../../features/projects/projects_routes.dart';
 import '../../features/sentences/sentences_routes.dart';
 import '../../features/todos/todos_routes.dart';
@@ -52,6 +53,7 @@ class MainDrawer extends ConsumerWidget {
           tile('Words', Icons.school, WordsRoutes.words, WordsRoutes.wordsPath),
           const _SectionHeader('SENTENCES'),
           tile('My Sentences', Icons.book, SentencesRoutes.mySentences, SentencesRoutes.mySentencesPath),
+          tile('Player', Icons.play_circle_outline, PlayerRoutes.player, PlayerRoutes.playerPath),
           tile('Community', Icons.public, SentencesRoutes.community, SentencesRoutes.communityPath),
           const _SectionHeader('TODO'),
           tile('Daily Tasks', Icons.checklist_rtl, TodosRoutes.todos, TodosRoutes.todosPath),

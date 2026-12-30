@@ -23,6 +23,9 @@ SupportedLanguages = Literal[
     "yo", "za", "zh", "zu"
 ]
 
+# Akcent, którym aplikacja czyta angielski tekst
+EnglishAccent = Literal["en-US", "en-GB"]
+
 class UserProfileBase(BaseModel):
     # Pydantic sam sprawdzi czy wysłano jedną z dozwolonych wartości z SupportedLanguages
     native_language: SupportedLanguages = Field(
@@ -32,6 +35,10 @@ class UserProfileBase(BaseModel):
     ui_theme: Literal["light", "dark", "system"] = Field(
         default="system", 
         description="UI theme preference"
+    )
+    english_accent: EnglishAccent = Field(
+        default="en-US",
+        description="English pronunciation accent"
     )
     # ================= [ZMIANA 1]: Dodanie pola wyjściowego =================
     is_onboarding_completed: bool = Field(
@@ -43,6 +50,7 @@ class UserProfileBase(BaseModel):
 class UserProfileUpdate(BaseModel):
     native_language: Optional[SupportedLanguages] = Field(None)
     ui_theme: Optional[Literal["light", "dark", "system"]] = Field(None)
+    english_accent: Optional[EnglishAccent] = Field(None)
     # ================= [ZMIANA 2]: Umożliwiamy nadpisanie flagi z frontendu =================
     is_onboarding_completed: Optional[bool] = Field(None)
     # ========================================================================================

@@ -6,7 +6,14 @@ import 'review_models.dart';
 import 'review_session.dart';
 import 'review_status.dart';
 
-enum _StudyMenuAction { edit }
+/// Pozycja menu "⋮" na karcie.
+class StudyMenuAction<T> {
+  final IconData icon;
+  final String label;
+  final ValueChanged<T> onSelected;
+
+  const StudyMenuAction({required this.icon, required this.label, required this.onSelected});
+}
 
 /// Ekran nauki wspólny dla Code Cards i My Sentences: pytanie -> "Show answer" -> ocena.
 ///
@@ -30,6 +37,9 @@ class StudyView<T extends ReviewEntry> extends StatelessWidget {
   /// Zwraca komunikat błędu albo `null`, gdy ocena się zapisała.
   final Future<String?> Function(ReviewRating rating) onRate;
   final ValueChanged<T> onEdit;
+
+  /// Dodatkowe pozycje menu "⋮" pod "Edit".
+  final List<StudyMenuAction<T>> extraActions;
   final VoidCallback onRetry;
   final VoidCallback onClose;
 
@@ -46,6 +56,7 @@ class StudyView<T extends ReviewEntry> extends StatelessWidget {
     required this.onReveal,
     required this.onRate,
     required this.onEdit,
+    this.extraActions = const [],
     required this.onRetry,
     required this.onClose,
   });
@@ -209,18 +220,20 @@ class StudyView<T extends ReviewEntry> extends StatelessWidget {
   }
 
   Widget _buildMenu(T item) {
-    return PopupMenuButton<_StudyMenuAction>(
+    return PopupMenuButton<StudyMenuAction<T>>(
       tooltip: 'More actions',
       icon: const Icon(Icons.more_vert, color: Colors.grey),
       enabled: !state.isSubmitting,
-      onSelected: (action) => switch (action) {
-        _StudyMenuAction.edit => onEdit(item),
-      },
-      itemBuilder: (context) => const [
-        PopupMenuItem(
-          value: _StudyMenuAction.edit,
-          child: Row(children: [Icon(Icons.edit, size: 20), SizedBox(width: 12), Text("Edit")]),
-        ),
+      onSelected: (action) => action.onSelected(item),
+      itemBuilder: (context) => [
+        for (final action in [
+          StudyMenuAction<T>(icon: Icons.edit, label: "Edit", onSelected: onEdit),
+          ...extraActions,
+        ])
+          PopupMenuItem(
+            value: action,
+            child: Row(children: [Icon(action.icon, size: 20), const SizedBox(width: 12), Text(action.label)]),
+          ),
       ],
     );
   }

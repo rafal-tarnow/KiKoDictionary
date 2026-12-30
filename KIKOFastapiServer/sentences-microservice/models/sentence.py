@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float, Index
+from sqlalchemy.orm import relationship
 from database import Base
 from db_types import UTCDateTime
 from datetime import datetime, timezone
@@ -39,6 +40,12 @@ class Sentence(Base):
     repetitions = Column(Integer, nullable=False, default=0, server_default="0")
     lapses = Column(Integer, nullable=False, default=0, server_default="0")  # ile razy zapomniane
     last_reviewed_at = Column(UTCDateTime, nullable=True)
+
+    # Usunięcie zdania usuwa je też z Playera (SQLite domyślnie nie pilnuje kluczy obcych,
+    # a numer usuniętego zdania może dostać nowe)
+    player_item = relationship(
+        "PlayerItem", back_populates="sentence", uselist=False, cascade="all, delete-orphan"
+    )
 
     # ================= [NOWE - PRODUKCJA]: Indeks Złożony =================
     # Baza danych stworzy specjalne drzewo zoptymalizowane dokładnie pod zapytanie:

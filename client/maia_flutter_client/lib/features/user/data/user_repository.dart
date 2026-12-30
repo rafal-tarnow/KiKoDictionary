@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/speech/english_accent.dart';
 import '../../auth/data/auth_dio_provider.dart'; // Używamy tego samego dio co Auth (z tokenem)
 import '../../auth/data/models/user_model.dart';
 import 'models/user_profile_model.dart';
@@ -27,13 +28,15 @@ class UserRepository {
 
 Future<UserProfile> updateProfile({
     String? nativeLanguage, 
-    bool? isOnboardingCompleted
+    bool? isOnboardingCompleted,
+    EnglishAccent? englishAccent,
   }) async {
     try {
       // Budujemy dynamicznie mapę danych
       final data = <String, dynamic>{};
       if (nativeLanguage != null) data['native_language'] = nativeLanguage;
       if (isOnboardingCompleted != null) data['is_onboarding_completed'] = isOnboardingCompleted;
+      if (englishAccent != null) data['english_accent'] = englishAccent.locale;
 
       final response = await _dio.patch(
         '/api/v1/users/me/profile',

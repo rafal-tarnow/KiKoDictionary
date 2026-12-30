@@ -54,8 +54,7 @@
 #  (databases/todo.db to pusty, nieużywany plik - ignoruj.)
 #
 #  MIGRACJE (Alembic):
-#    - sentences, projects i code-cards wykonują "alembic upgrade head" SAME przy starcie kontenera,
-#    - auth NIE migruje sam (CMD = sam uvicorn) - skrypt tylko raportuje jego stan,
+#    - auth, sentences, projects i code-cards wykonują "alembic upgrade head" SAME przy starcie kontenera,
 #    - bazy są wspólne z Windows, więc migracja wykonana na Windows jest już widoczna
 #      tutaj (alembic wtedy nic nie robi). To normalne.
 #
@@ -131,7 +130,7 @@ ENV_FILES=(.env auth-microservice/.env sentences-microservice/.env todo-microser
 # nazwa|port|ścieżka testu zdrowia
 SERVICES=("captcha|8001|/health/live" "auth|8002|/health/live" "sentences|8003|/health/live" "todos|8004|/health" "projects|8005|/health/ready" "code_cards|8006|/health/ready")
 # kontener|czy migruje sam przy starcie
-ALEMBIC_SERVICES=("maia-auth|nie" "maia-sentences|tak" "maia-projects|tak" "maia-code-cards|tak")
+ALEMBIC_SERVICES=("maia-auth|tak" "maia-sentences|tak" "maia-projects|tak" "maia-code-cards|tak")
 PUBLIC_CHECK_URL="https://dev-auth.rafal-kruszyna.org/health/live"
 
 MODE="update"
