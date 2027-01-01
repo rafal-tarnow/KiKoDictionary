@@ -64,6 +64,8 @@ Zdania dodane z menu "⋮" (My Sentences, tryb nauki) czytane po kolei: `lib/fea
 Lista i ustawienia (tempo, przerwa, powtarzanie) są w serwisie sentences (`/api/sentences/player`),
 wspólne dla wszystkich urządzeń użytkownika.
 
+Przerwa "Auto" = zmierzony czas czytania zdania × 1.2 + 1 s (stałe w `player_settings.dart`).
+
 - Android: gra przy zgaszonym ekranie, z przyciskami w powiadomieniu (`audio_service`, usługa i uprawnienia
   w `AndroidManifest.xml`, `MainActivity` dziedziczy po `AudioServiceActivity`).
 - Windows: gra też po zminimalizowaniu okna.

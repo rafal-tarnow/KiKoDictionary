@@ -21,6 +21,7 @@ class PlayerSettingsPublic(BaseModel):
 
     speed_percent: int = 100  # 100 = zwykłe tempo czytania
     pause_seconds: int = 2  # cisza między zdaniami
+    pause_auto: bool = False  # True = ciszę dobiera aplikacja do długości zdania (zamiast pause_seconds)
     repeat: Repeat = "all"
 
 
@@ -29,6 +30,7 @@ class PlayerSettingsUpdate(BaseModel):
 
     speed_percent: int | None = Field(None, ge=50, le=200)
     pause_seconds: int | None = Field(None, ge=0, le=60)
+    pause_auto: bool | None = None
     repeat: Repeat | None = None
 
 

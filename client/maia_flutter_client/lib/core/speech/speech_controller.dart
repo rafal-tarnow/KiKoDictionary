@@ -23,7 +23,14 @@ class SpeechController extends Notifier<Object?> {
     return null;
   }
 
-  Future<SpeechResult> play(Object owner, String text, String language, {double speed = 1}) async {
+  /// [onFinished] dostaje czas czytania; wywoływane tylko, gdy tekst wybrzmiał do końca.
+  Future<SpeechResult> play(
+    Object owner,
+    String text,
+    String language, {
+    double speed = 1,
+    void Function(Duration readingTime)? onFinished,
+  }) async {
     final run = ++_run;
     state = owner;
     try {
@@ -37,10 +44,12 @@ class SpeechController extends Notifier<Object?> {
       if (run != _run) return SpeechResult.ok;
       if (!hasVoice) return SpeechResult.noVoice;
 
+      var readingTime = Duration.zero;
       for (final part in splitForSpeech(text)) {
-        await _engine.speak(part, speed: speed);
+        readingTime += await _engine.speak(part, speed: speed);
         if (run != _run) return SpeechResult.ok;
       }
+      onFinished?.call(readingTime);
       return SpeechResult.ok;
     } catch (_) {
       return run == _run ? SpeechResult.failed : SpeechResult.ok;

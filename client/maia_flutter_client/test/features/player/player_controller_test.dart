@@ -204,6 +204,48 @@ void main() {
     });
   });
 
+  group('cisza "Auto"', () {
+    test('zależy od czasu czytania; bez pomiaru i przy błędnym pomiarze ma rozsądną długość', () {
+      const auto = PlayerSettings(isPauseAuto: true, pauseSeconds: 5);
+      expect(auto.pauseAfter(const Duration(seconds: 1)), const Duration(milliseconds: 2200));
+      expect(auto.pauseAfter(const Duration(seconds: 5)), const Duration(seconds: 7));
+      expect(auto.pauseAfter(null), const Duration(seconds: 2));
+      expect(auto.pauseAfter(const Duration(hours: 8)), const Duration(minutes: 1));
+      expect(const PlayerSettings(pauseSeconds: 5).pauseAfter(const Duration(seconds: 1)), const Duration(seconds: 5));
+    });
+
+    test('każde zdanie dostaje własną', () {
+      fakeAsync((async) {
+        start(settings: const PlayerSettings(isPauseAuto: true));
+        async.elapse(Duration.zero);
+        player().play();
+        async.flushMicrotasks();
+
+        void expectPause(Duration readingTime, Duration pause) {
+          final before = engine.spoken.length;
+          engine.finish(readingTime);
+          async.elapse(pause - const Duration(milliseconds: 100));
+          expect(engine.spoken, hasLength(before));
+          async.elapse(const Duration(milliseconds: 200));
+          expect(engine.spoken, hasLength(before + 1));
+        }
+
+        expectPause(const Duration(seconds: 5), const Duration(seconds: 7));
+        expectPause(const Duration(seconds: 1), const Duration(milliseconds: 2200));
+        player().pause();
+        async.flushMicrotasks();
+      });
+    });
+
+    test('wybór zapisuje się na serwerze, a wybór sekund ją wyłącza', () async {
+      await start();
+      expect(await player().setAutoPause(), isNull);
+      expect(repo.settings.isPauseAuto, isTrue);
+      expect(await player().setPause(3), isNull);
+      expect(repo.settings, const PlayerSettings(pauseSeconds: 3));
+    });
+  });
+
   group('lista', () {
     test('usunięcie grającego zdania przechodzi do następnego, usunięcie ostatniego zatrzymuje', () async {
       await start();

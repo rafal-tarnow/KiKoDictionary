@@ -7,6 +7,11 @@ import '../player_controller.dart';
 class NowPlayingPanel extends ConsumerWidget {
   const NowPlayingPanel({super.key});
 
+  /// Pozycja "Auto" na liście długości ciszy.
+  static const _autoPause = -1;
+
+  static String _pauseLabel(int seconds) => seconds == _autoPause ? "Auto" : "$seconds s";
+
   /// 80 -> "0.8×", 100 -> "1×"
   static String _speedLabel(int percent) => "${percent % 100 == 0 ? percent ~/ 100 : percent / 100}×";
 
@@ -96,11 +101,12 @@ class NowPlayingPanel extends ConsumerWidget {
                 _OptionMenu(
                   tooltip: "Pause between sentences",
                   icon: Icons.timer_outlined,
-                  value: state.settings.pauseSeconds,
-                  options: PlayerSettings.pauseOptions,
-                  label: (seconds) => "$seconds s",
-                  optionLabel: (seconds) => seconds == 0 ? "No pause" : "$seconds s",
-                  onSelected: (seconds) => showError(controller.setPause(seconds)),
+                  value: state.settings.isPauseAuto ? _autoPause : state.settings.pauseSeconds,
+                  options: const [_autoPause, ...PlayerSettings.pauseOptions],
+                  label: _pauseLabel,
+                  optionLabel: (seconds) => seconds == 0 ? "No pause" : _pauseLabel(seconds),
+                  onSelected: (seconds) =>
+                      showError(seconds == _autoPause ? controller.setAutoPause() : controller.setPause(seconds)),
                 ),
               ],
             ),

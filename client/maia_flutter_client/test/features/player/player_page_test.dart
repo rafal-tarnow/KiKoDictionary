@@ -102,6 +102,11 @@ void main() {
     await tap(tester, find.byTooltip('Pause between sentences'));
     await tap(tester, find.text('3 s'));
     expect(find.text('3 s'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Pause between sentences'));
+    await tap(tester, find.text('Auto'));
+    expect(find.text('Auto'), findsOneWidget);
+    expect(repo.settings.isPauseAuto, isTrue);
   });
 
   testWidgets('tempo: wybór zapisuje się na serwerze, błąd widać i wraca poprzednie', (tester) async {

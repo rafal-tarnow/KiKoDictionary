@@ -63,6 +63,24 @@ void main() {
       expect(container.read(speechControllerProvider), isNull);
     });
 
+    test('podaje łączny czas czytania wszystkich części, ale nie po przerwaniu', () async {
+      final times = <Duration>[];
+      final playing = speech.play(a, '${'a' * 150}. ${'b' * 150}.', 'en', onFinished: times.add);
+      await pumpEventQueue();
+      engine.finish(const Duration(seconds: 3));
+      await pumpEventQueue();
+      expect(times, isEmpty);
+      engine.finish(const Duration(seconds: 2));
+      await playing;
+      expect(times, [const Duration(seconds: 5)]);
+
+      speech.play(a, 'Hello', 'en', onFinished: times.add);
+      await pumpEventQueue();
+      await speech.stop(a);
+      await pumpEventQueue();
+      expect(times, hasLength(1));
+    });
+
     test('nowy tekst przerywa poprzedni razem z jego dalszymi częściami', () async {
       final first = speech.play(a, '${'a' * 150}. ${'b' * 150}.', 'en');
       await pumpEventQueue();
@@ -130,6 +148,15 @@ void main() {
       expect(await engine.setLanguage('en', preferredLocale: 'en-GB'), isTrue);
       expect(calls.last.arguments, 'en-GB');
       expect(await engine.setLanguage('uk'), isFalse);
+    });
+
+    test('czas czytania liczy się od startu głosu, a nie od polecenia', () async {
+      final speaking = DeviceSpeechEngine().speak('Hello');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await event('speak.onStart');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await event('speak.onComplete');
+      expect((await speaking).inMilliseconds, inInclusiveRange(80, 350));
     });
 
     test('speak czeka na koniec czytania, stop na faktyczną ciszę', () async {

@@ -90,7 +90,7 @@ def test_other_users_and_guests_have_no_access(client, user_a, user_b, abc):
     assert client.put(f"{PLAYER}/{abc['A']}").status_code == 401
 
 
-DEFAULTS = {"speed_percent": 100, "pause_seconds": 2, "repeat": "all"}
+DEFAULTS = {"speed_percent": 100, "pause_seconds": 2, "pause_auto": False, "repeat": "all"}
 
 
 def settings(client, headers) -> dict:
@@ -100,12 +100,14 @@ def settings(client, headers) -> dict:
 def test_settings_are_saved_per_user_and_only_the_given_fields_change(client, user_a, user_b):
     assert settings(client, user_a) == DEFAULTS
 
-    for change in ({"speed_percent": 80}, {"repeat": "one"}, {"pause_seconds": 0}, {}):
+    for change in ({"speed_percent": 80}, {"repeat": "one"}, {"pause_seconds": 0}, {"pause_auto": True}, {}):
         response = client.patch(f"{PLAYER}/settings", json=change, headers=user_a)
         assert response.status_code == 200, response.text
         assert response.json() == settings(client, user_a)
 
-    assert settings(client, user_a) == {"speed_percent": 80, "pause_seconds": 0, "repeat": "one"}
+    assert settings(client, user_a) == {"speed_percent": 80, "pause_seconds": 0, "pause_auto": True, "repeat": "one"}
+    client.patch(f"{PLAYER}/settings", json={"pause_auto": False}, headers=user_a)
+    assert settings(client, user_a)["pause_auto"] is False
     assert settings(client, user_b) == DEFAULTS
 
 

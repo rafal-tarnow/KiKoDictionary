@@ -10,14 +10,15 @@ class FakeSpeechEngine implements SpeechEngine {
   final List<String> languages = [];
   Set<String> available = {'en', 'pl', 'es'};
   bool failSpeaking = false;
-  Completer<void>? _current;
+  Completer<Duration>? _current;
 
   bool get isSpeaking => _current != null;
 
-  void finish() {
+  /// [readingTime]: ile "trwało" czytanie.
+  void finish([Duration readingTime = Duration.zero]) {
     final current = _current;
     _current = null;
-    current?.complete();
+    current?.complete(readingTime);
   }
 
   @override
@@ -27,12 +28,12 @@ class FakeSpeechEngine implements SpeechEngine {
   }
 
   @override
-  Future<void> speak(String text, {double speed = 1}) {
+  Future<Duration> speak(String text, {double speed = 1}) {
     if (failSpeaking) throw StateError('no audio');
     if (isSpeaking) throw StateError('Dwa teksty naraz');
     spoken.add(text);
     speeds.add(speed);
-    return (_current = Completer<void>()).future;
+    return (_current = Completer<Duration>()).future;
   }
 
   @override

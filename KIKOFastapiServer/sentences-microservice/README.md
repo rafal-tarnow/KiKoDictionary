@@ -80,7 +80,7 @@ Ustawienia Playera są w `player_settings` (jeden wiersz na użytkownika, brak w
 | Metoda | Ścieżka | Opis |
 |---|---|---|
 | GET | `/api/sentences/player` | cała lista w kolejności odtwarzania i ustawienia |
-| PATCH | `/api/sentences/player/settings` | `speed_percent`, `pause_seconds`, `repeat` (`all`/`one`/`off`); pominięte zostają |
+| PATCH | `/api/sentences/player/settings` | `speed_percent`, `pause_seconds`, `pause_auto` (cisza dobierana do zdania przez aplikację), `repeat` (`all`/`one`/`off`); pominięte zostają |
 | PUT | `/api/sentences/player/{id}` | dodaje na koniec; `added: false`, gdy zdanie już jest |
 | DELETE | `/api/sentences/player/{id}` | zdejmuje z listy (zdanie zostaje) |
 | POST | `/api/sentences/player/{id}/reorder` | `{"prev_id": .., "next_id": ..}` jak na liście zdań |

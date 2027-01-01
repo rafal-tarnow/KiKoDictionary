@@ -13,7 +13,8 @@ abstract class SpeechEngine {
 
   /// Kończy się, gdy tekst został przeczytany albo przerwany przez [stop].
   /// [speed]: 1 = zwykłe tempo, 0.5 = dwa razy wolniej.
-  Future<void> speak(String text, {double speed = 1});
+  /// Zwraca czas czytania, bez czekania na start głosu.
+  Future<Duration> speak(String text, {double speed = 1});
 
   /// Kończy się dopiero, gdy głos naprawdę ucichnie i można zacząć następny tekst.
   Future<void> stop();
@@ -112,7 +113,7 @@ class DeviceSpeechEngine implements SpeechEngine {
   }
 
   @override
-  Future<void> speak(String text, {double speed = 1}) async {
+  Future<Duration> speak(String text, {double speed = 1}) async {
     // Dopóki nikt nie zmienił tempa, zostaje to z ustawień systemu
     if (speed != _speed) {
       await _tts.setSpeechRate(platformRate(speed));
@@ -127,7 +128,9 @@ class DeviceSpeechEngine implements SpeechEngine {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     await started.future.timeout(_startTimeout);
+    final reading = Stopwatch()..start();
     await finished.future.timeout(_finishTimeout(text));
+    return reading.elapsed;
   }
 
   @override

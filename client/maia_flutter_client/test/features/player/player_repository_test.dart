@@ -17,7 +17,7 @@ void main() {
           statusCode: 200,
           data: {
             'sentences': <dynamic>[],
-            'settings': {'speed_percent': 80, 'pause_seconds': 3, 'repeat': 'one'},
+            'settings': {'speed_percent': 80, 'pause_seconds': 3, 'pause_auto': true, 'repeat': 'one'},
           },
         ));
       }));
@@ -27,7 +27,12 @@ void main() {
   test('ustawienia przychodzą razem z listą', () async {
     final player = await repository.getPlayer();
     expect(player.sentences, isEmpty);
-    expect(player.settings, const PlayerSettings(repeat: PlayerRepeat.one, pauseSeconds: 3, speedPercent: 80));
+    expect(player.settings, const PlayerSettings(
+      repeat: PlayerRepeat.one,
+      pauseSeconds: 3,
+      isPauseAuto: true,
+      speedPercent: 80,
+    ));
   });
 
   test('zapis wysyła tylko zmienione ustawienia', () async {
@@ -36,5 +41,7 @@ void main() {
     expect(requests.single.method, 'PATCH');
     expect(requests.single.path, '/api/sentences/player/settings');
     expect(requests.single.data, {'speed_percent': 70});
+    await repository.updateSettings(from: from, to: from.copyWith(isPauseAuto: true));
+    expect(requests.last.data, {'pause_auto': true});
   });
 }

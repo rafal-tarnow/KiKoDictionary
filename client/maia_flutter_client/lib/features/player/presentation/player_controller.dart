@@ -285,12 +285,14 @@ class PlayerController extends Notifier<PlayerState> implements PlaybackControls
     var failures = 0;
     while (true) {
       final sentence = state.current;
+      Duration? readingTime;
       if (sentence != null && sentence.hasEnglishText) {
         final result = await _speech.play(
           this,
           sentence.englishText,
           sentence.englishTextLanguage,
           speed: state.settings.speedPercent / 100,
+          onFinished: (time) => readingTime = time,
         );
         if (run != _run) return;
         if (result == SpeechResult.noVoice) {
@@ -303,7 +305,7 @@ class PlayerController extends Notifier<PlayerState> implements PlaybackControls
 
       final next = _nextAfterCurrent();
       if (next == null) return _finish();
-      await _silence(Duration(seconds: state.settings.pauseSeconds));
+      await _silence(state.settings.pauseAfter(readingTime));
       if (run != _run) return;
       // Ustawienia i lista mogły się zmienić w czasie ciszy
       final following = _nextAfterCurrent();
@@ -343,7 +345,11 @@ class PlayerController extends Notifier<PlayerState> implements PlaybackControls
 
   Future<String?> cycleRepeat() => _changeSettings(state.settings.copyWith(repeat: state.settings.repeat.next));
 
-  Future<String?> setPause(int seconds) => _changeSettings(state.settings.copyWith(pauseSeconds: seconds));
+  Future<String?> setPause(int seconds) =>
+      _changeSettings(state.settings.copyWith(pauseSeconds: seconds, isPauseAuto: false));
+
+  /// Cisza tym dłuższa, im dłużej trwało zdanie.
+  Future<String?> setAutoPause() => _changeSettings(state.settings.copyWith(isPauseAuto: true));
 
   /// Działa od następnego zdania (także przy powtórzeniu tego samego).
   Future<String?> setSpeed(int percent) => _changeSettings(state.settings.copyWith(speedPercent: percent));
